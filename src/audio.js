@@ -1,0 +1,149 @@
+import { $$, sin } from "./tools.js";
+export function initAudio(readScene) {
+  // Sound is opt-in. The room tone and both bells are the site's own recordings.
+  let ac = null,
+    master,
+    bed,
+    room,
+    canopy,
+    rustle,
+    tone,
+    enabled = false,
+    loaded = false,
+    loading,
+    ring = null,
+    panNode;
+  const recordings = ["/audio/ambient.mp3", "/audio/start-bell.mp3", "/audio/bell.mp3"],
+    buffers = [];
+  function soundUI() {
+    for (const b of $$(".audio")) {
+      b.setAttribute("aria-pressed", String(enabled));
+      b.innerHTML =
+        '<svg viewBox="0 0 29 20" aria-hidden="true">' +
+        [4, 9, 16, 7, 13, 5, 2]
+          .map(
+            (h, i) =>
+              '<line x1="' +
+              (2 + i * 4) +
+              '" y1="' +
+              (10 - h / 2) +
+              '" x2="' +
+              (2 + i * 4) +
+              '" y2="' +
+              (10 + h / 2) +
+              '"/>',
+          )
+          .join("") +
+        "</svg>Sound " +
+        (enabled ? "on" : "off");
+    }
+  }
+  function updateSound() {
+    if (!ac) return;
+    const silent = !enabled || document.hidden;
+    const now = ac.currentTime;
+    master.gain.setTargetAtTime(silent ? 0 : 0.78, now, 0.07);
+    soundStep();
+    if ((silent || readScene().waiting) && ring) {
+      ring.gain.setTargetAtTime(0, now, 0.05);
+      ring = null;
+    }
+  }
+  function soundStep() {
+    if (!ac || !enabled) return;
+    const now = ac.currentTime;
+    const { inside, paused, storm, night, sceneTime } = readScene();
+    const still = inside || paused;
+    // Match the quiet recording to the wind and let distant birds recede at dusk.
+    const level = inside ? 22 : 18 - 2 * storm - 4 * night;
+    room.gain.setTargetAtTime(level, now, 0.38);
+    canopy.frequency.setTargetAtTime(inside ? 14000 : 12500 - 9600 * night, now, 0.42);
+    rustle.gain.setTargetAtTime(still ? 0.009 : 0.018 + 0.089 * storm - 0.01 * night, now, 0.26);
+    tone.frequency.setTargetAtTime(still ? 310 : 410 + 940 * storm, now, 0.23);
+    if (panNode)
+      panNode.pan.setTargetAtTime(still ? 0 : 0.48 * sin(sceneTime * 1.68) * storm, now, 0.28);
+  }
+  async function prepare() {
+    ac = new AudioContext();
+    master = ac.createGain();
+    master.gain.value = 0;
+    master.connect(ac.destination);
+    room = ac.createGain();
+    room.gain.value = 0;
+    room.connect(master);
+    canopy = ac.createBiquadFilter();
+    canopy.type = "lowpass";
+    canopy.frequency.value = 14000;
+    canopy.Q.value = -3;
+    canopy.connect(room);
+    tone = ac.createBiquadFilter();
+    tone.type = "bandpass";
+    tone.frequency.value = 380;
+    tone.Q.value = 0.8;
+    rustle = ac.createGain();
+    rustle.gain.value = 0;
+    tone.connect(rustle);
+    if (ac.createStereoPanner) {
+      panNode = ac.createStereoPanner();
+      rustle.connect(panNode);
+      panNode.connect(master);
+    } else rustle.connect(master);
+    const buf = ac.createBuffer(2, ac.sampleRate * 6, ac.sampleRate);
+    for (let i = 0; i < 2; i++) {
+      const wave = buf.getChannelData(i);
+      for (let j = 0; j < wave.length; j++) wave[j] = Math.random() * 2 - 1;
+    }
+    const leaf = ac.createBufferSource();
+    leaf.buffer = buf;
+    leaf.loop = true;
+    leaf.connect(tone);
+    leaf.start();
+    await Promise.all(
+      recordings.map(async (data, i) => {
+        const response = await fetch(data);
+        if (!response.ok) throw new Error("Unable to load " + data);
+        buffers[i] = await ac.decodeAudioData(await response.arrayBuffer());
+      }),
+    );
+    bed = ac.createBufferSource();
+    bed.buffer = buffers[0];
+    bed.loop = true;
+    bed.connect(canopy);
+    bed.start(0, 2);
+    loaded = true;
+  }
+  function chime(end) {
+    if (!enabled || !loaded || document.hidden) return;
+    const bell = ac.createBufferSource();
+    bell.buffer = buffers[end ? 2 : 1];
+    if (ring) ring.gain.setTargetAtTime(0, ac.currentTime, 0.07);
+    ring = ac.createGain();
+    ring.gain.value = end ? 0.079 : 0.24;
+    bell.connect(ring);
+    ring.connect(master);
+    bell.start();
+  }
+  for (const b of $$(".audio"))
+    b.onclick = async () => {
+      enabled = !enabled;
+      soundUI();
+      try {
+        if (!loading) loading = prepare();
+        if (enabled) await ac.resume();
+        updateSound();
+        await loading;
+      } catch (err) {
+        enabled = false;
+        loading = null;
+        loaded = false;
+        await ac?.close().catch(() => {});
+        ac = null;
+        soundUI();
+        b.textContent = "Retry sound";
+        console.error(err);
+      }
+    };
+  soundUI();
+
+  return { chime, updateSound, soundStep };
+}
