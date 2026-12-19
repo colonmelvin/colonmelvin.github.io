@@ -144,22 +144,8 @@ header > *,
 footer > * {
   pointer-events: auto;
 }
-.mark {
-  display: grid;
-  place-items: center;
-  width: 62px;
-}
-.mark svg {
-  width: 100%;
-  height: auto;
-  stroke: none;
-  fill: currentColor;
-}
-.mark .pip {
-  fill: #cf5526;
-}
-.dark .mark .pip {
-  fill: var(--gold);
+main > header {
+  justify-content: flex-end;
 }
 .audio,
 .return {
@@ -524,9 +510,6 @@ dialog header {
   header {
     top: max(2.1%, env(safe-area-inset-top));
   }
-  .mark {
-    width: 49px;
-  }
   .phase {
     gap: 6px;
     width: 115px;
@@ -615,9 +598,6 @@ dialog header {
   }
   #instruction {
     font-size: 12px;
-  }
-  .mark {
-    width: 46px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

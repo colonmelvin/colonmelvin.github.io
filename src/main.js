@@ -336,7 +336,6 @@ function toggle() {
     request();
   }
 }
-$(".mark").onclick = restart;
 $(".play").onclick = toggle;
 $(".phase").onclick = () => {
   if (active === scenes.length - 1) return restart();

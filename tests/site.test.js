@@ -30,6 +30,9 @@ async function visit(t, options) {
   await p.waitForSelector(".play svg");
   await p.evaluate(() => document.fonts.ready);
   assert.equal(await p.locator("#woods canvas").count(), 8);
+  assert.equal(await p.locator("main header button").count(), 1);
+  const sound = await p.locator("main .audio").boundingBox();
+  assert.ok(sound.x > p.viewportSize().width / 2);
   assert.equal(await p.locator("main .audio").getAttribute("aria-pressed"), "false");
   assert.equal(audio.length, 0);
   assert.ok(await p.evaluate(() => document.querySelector("#photo").naturalWidth > 0));
@@ -62,7 +65,8 @@ test("day, night, sound opt-in, keyboard entry and return to the same moment", a
   assert.equal(await p.locator("input").inputValue(), old);
   assert.equal(await p.evaluate(() => document.activeElement.id), "enter");
   assert.equal(new Set(audio).size, 3);
-  await p.click(".mark");
+  await p.keyboard.press("End");
+  await p.getByRole("button", { name: "Replay" }).click();
   await p.waitForSelector("main:not(.dark)");
 });
 test("reduced motion, touch navigation and the four extra practices", async (t) => {
