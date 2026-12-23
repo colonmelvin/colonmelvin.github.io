@@ -115,7 +115,7 @@ function paint() {
   root.dataset.side = dir > 0 ? "buy" : "sell";
   if (playing && !away && !still) {
     const bar = floor(now.at);
-    if (bar > lastBar && bar - lastBar < 4 && bar < bars.length) audio.note(bars[bar].close * dir, now.storm);
+    if (bar > lastBar && bar - lastBar < 4 && bar < bars.length && (now.storm > 0.3 || bar % 2 === 0)) audio.note(bars[bar].close * dir, now.storm);
     lastBar = bar;
   }
 }

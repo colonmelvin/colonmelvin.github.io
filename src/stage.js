@@ -187,6 +187,7 @@ void main(){
 const seedVert = `#version 300 es
 in vec2 a;
 in vec4 i0; in vec4 i1; in vec4 i2; in vec4 i3;
+precision highp float;
 uniform vec2 uRes, uShift, uMirror; uniform float uDpr, uTime;
 out vec2 v; flat out vec4 col, edge; flat out vec4 shape;
 void main(){
@@ -208,6 +209,7 @@ void main(){
 
 const seedFrag = `#version 300 es
 precision highp float;
+uniform float uDpr;
 in vec2 v; flat in vec4 col, edge; flat in vec4 shape;
 out vec4 o;
 void main(){
@@ -243,6 +245,12 @@ void main(){
     float core = smoothstep(.24, .1, d);
     a = core + exp(-d * d * 5.) * .42 * smoothstep(1., .6, d);
     c = mix(col.rgb, vec3(1., .98, .88), core);
+  } else if (kind > 4.5) {
+    // A candle: straight sides, crisp edges.
+    vec2 e = (1. - abs(v)) / max(fwidth(v), vec2(1e-4));
+    float m = min(e.x, e.y);
+    a = clamp(m + .5, 0., 1.);
+    c = mix(edge.rgb, c, clamp(m - shape.z * uDpr + .5, 0., 1.));
   } else if (kind > 3.5) {
     // A bird: two wings on one beat, seen from the side it is turning to.
     float w = abs(y), beat = shape.z;

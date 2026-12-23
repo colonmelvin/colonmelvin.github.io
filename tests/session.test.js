@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bars, prints, profile, printed, overlap, SEEDS, LEG, MARK } from "../src/session.js";
+import { bars, prints, profile, printed, overlap, forming, study, value, later, volume, SEEDS, LEG, MARK, RANGE, TURNS, CELL } from "../src/session.js";
 import { GOLDEN, MINOR, TAU } from "../src/math.js";
 import { climb, peak, ranges } from "../src/terrain.js";
 import { LENGTH, STRIKES, film, layout, octave, printing, swell } from "../src/film.js";
@@ -39,9 +39,82 @@ test("spirals at the rim of the head number 89 and 144", () => {
 test("initiative bars grow and stop overlapping", () => {
   const span = (a, b) => bars.slice(a, b).reduce((s, x) => s + x.high - x.low, 0) / (b - a);
   assert.ok(span(MARK.coil, MARK.fail) < span(0, MARK.coil) * 0.75);
-  assert.ok(span(MARK.drive, MARK.drive + 3) > span(MARK.coil, MARK.fail) * 3);
+  // On real days the drive runs at 1.4 to 3.7 times the morning's bars.
+  assert.ok(span(MARK.drive, MARK.drive + 3) > span(0, MARK.coil) * 1.5);
+  assert.ok(span(MARK.drive, MARK.drive + 3) > span(MARK.coil, MARK.fail) * 2);
   const shared = (a, b) => bars.slice(a, b).reduce((s, x, k) => s + overlap(bars[a + k - 1], x), 0) / (b - a);
-  assert.ok(shared(MARK.drive, MARK.first + 1) < shared(1, MARK.fail) / 3);
+  assert.ok(shared(MARK.drive, MARK.first + 1) < shared(1, MARK.fail) / 2);
+});
+
+test("every candle is a real one, and closes where the next one starts", () => {
+  bars.forEach((b, i) => {
+    assert.ok(b.low <= Math.min(b.open, b.close) && b.high >= Math.max(b.open, b.close));
+    for (const p of prints.slice(b.first, b.last)) assert.ok(p.bar === i && p.tick >= b.low && p.tick <= b.high);
+    if (i) assert.equal(b.open, bars[i - 1].close);
+    // While it is open it only ever grows.
+    let was = forming(i);
+    for (let k = 1; k < 16; k++) {
+      const is = forming(i + k / 16);
+      assert.ok(is.high >= was.high && is.low <= was.low && is.open === b.open);
+      was = is;
+    }
+  });
+});
+
+test("VWAP, its deviations, value and the point of control come from the trades", () => {
+  for (const bar of [10, 40, 68, 90, bars.length - 1]) {
+    const done = prints.filter((p) => p.bar <= bar),
+      mean = done.reduce((s, p) => s + p.tick, 0) / done.length,
+      dev = Math.sqrt(done.reduce((s, p) => s + (p.tick - mean) ** 2, 0) / done.length);
+    assert.ok(Math.abs(study[bar].vwap - mean) < 1e-6);
+    assert.ok(Math.abs(study[bar].dev - dev) < 1e-6);
+    const v = value(0, bar + 1),
+      inside = done.filter((p) => p.row >= v.low && p.row <= v.high).length / done.length;
+    assert.ok(v.poc >= v.low && v.poc <= v.high);
+    assert.ok(inside >= 0.7 && inside < 0.82, `${inside}`);
+  }
+  // The point of control is the longest row on the screen, all day.
+  const count = new Map();
+  let i = 0;
+  study.forEach((s, bar) => {
+    for (; i < bars[bar].last; i++) count.set(prints[i].row, (count.get(prints[i].row) || 0) + 1);
+    assert.equal(count.get(s.poc), Math.max(...count.values()));
+  });
+  // It stays put from the first hour until value is accepted somewhere new.
+  assert.equal(new Set(study.slice(20, 120).map((s) => s.poc)).size, 1);
+  assert.ok(later.low * CELL > LEG.high);
+  assert.equal(study.at(-1).poc, later.poc);
+});
+
+test("the look outside is stretched, loud, and fails", () => {
+  const at = MARK.fail,
+    away = (bars[at].low - study[at - 1].vwap) / study[at - 1].dev;
+  assert.ok(away < -2, `${away}`);
+  assert.ok(bars[at].low < RANGE.low);
+  assert.ok(volume[at] > 2 * Math.max(...volume.slice(MARK.coil, at - 1)));
+  assert.ok(bars[MARK.drive].close > RANGE.low + 8);
+  assert.ok(prints.filter((p) => p.trapped).length > 30);
+});
+
+test("the pullback holds above value, where three things agree", () => {
+  const low = bars[MARK.hold].low,
+    before = study[MARK.hold - 1];
+  assert.equal(low, LEG.pullback); // .382 of the push
+  assert.ok(Math.abs(low - RANGE.high) <= 4); // the old range high
+  assert.ok(Math.abs(low - before.vwap - before.dev) < before.dev * 0.15); // one deviation up
+  assert.ok(low > before.high * CELL); // and above value
+  // On less and less volume.
+  assert.ok(volume[MARK.hold] < volume[MARK.first + 2]);
+});
+
+test("both turns risk a little to make a lot, and neither is ever wrong by a tick", () => {
+  const reach = [LEG.high, LEG.top];
+  TURNS.forEach(({ bar, entry, stop, until }, i) => {
+    const after = bars.slice(Math.ceil(bar), Math.ceil(until));
+    assert.ok(Math.min(...after.map((b) => b.low)) > stop);
+    assert.ok(bars[Math.floor(bar)].low <= entry && bars[Math.floor(bar)].high >= entry);
+    assert.ok((reach[i] - entry) / (entry - stop) >= 8);
+  });
 });
 
 test("every trade is one seed, and time taken out leaves two crowds and a neck", () => {

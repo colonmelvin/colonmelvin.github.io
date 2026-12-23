@@ -1,12 +1,12 @@
-import { TAU, GOLDEN, sin, cos, pow, max, min, sqrt, abs, clamp, mix, smooth, hash } from "./math.js";
-import { SEEDS, CELL, prints, profile, widest } from "./session.js";
+import { TAU, GOLDEN, sin, cos, pow, floor, max, min, sqrt, abs, clamp, mix, smooth, hash } from "./math.js";
+import { SEEDS, CELL, bars, forming, later, prints, profile, study, widest } from "./session.js";
 import { STRIDE } from "./stage.js";
 // The same 2,584 individuals all the way through: stars, birds, trades, seeds.
 // Nobody is ever added, and nobody is in charge.
 const PETALS = 55,
   GUIDE = 987,
   TRADES = prints.length,
-  room = SEEDS + PETALS + 2;
+  room = SEEDS + PETALS + bars.length * 2 + 2;
 const behind = new Float32Array(room * STRIDE),
   front = new Float32Array(room * STRIDE);
 export const buffer = new Float32Array(room * STRIDE);
@@ -103,17 +103,42 @@ export function arrange(S, L, time, pointer, still) {
   if (cushion > 0.01)
     put(true, head.x, head.y, head.r * 1.02, head.r * 1.02, 0, 3, cushion, 0, ink.edge.map((v, k) => mix(v, ink.ring[k], 0.32)), ink.edge);
 
-  const cw = min((cam.bw * 0.84) / 3, CELL * cam.th * 1.25),
-    ch = CELL * cam.th;
-  // The profile stands at the edge like any other, then tips over and lands on
-  // the horizon as two hills with a pass between them.
-  const tip = (S.fallen * TAU) / 4,
+  const X = (at) => cam.x + (at - cam.bar) * cam.bw,
+    Y = (tick) => cam.y - (tick - cam.tick) * dir * cam.th;
+
+  // Candles: hollow when price rose, solid when it fell, and still moving while
+  // the bar is open.
+  if (S.candles > 0.01 && S.at > 0) {
+    const wide = max(cam.bw * 0.35, 0.8),
+      // Too narrow for an outline: let the colour speak.
+      edge = cam.bw < 5 ? 0 : max(1, min(1.6, cam.bw * 0.14));
+    for (let i = 0; i < min(bars.length, S.at); i++) {
+      const x = X(i + 0.5);
+      if (x < cam.x - cam.bw || x > W + 20) continue;
+      const live = i + 1 > S.at,
+        c = live ? forming(S.at) : bars[i],
+        rose = c.up === dir > 0,
+        solid = S.candles * smooth((S.at - i) / 0.7) * smooth((x - cam.x + cam.bw) / (cam.bw * 2)),
+        top = min(Y(c.open), Y(c.close)),
+        tall2 = max(abs(Y(c.open) - Y(c.close)), 1.4);
+      const body = rose ? ink.up : ink.down,
+        line = storm > 0.5 || !edge ? body : ink.edge;
+      put(true, x, (Y(c.high) + Y(c.low)) / 2, max(edge * 0.55, 0.45), max(abs(Y(c.high) - Y(c.low)) / 2, 0.7), 0, 5, solid, 0, line, line);
+      put(true, x, top + tall2 / 2, wide, tall2 / 2, 0, 5, solid, edge, body, line);
+    }
+  }
+
+  // The profile grows out from the left edge of the session. At the end of the
+  // day it tips over and lands on the horizon as two hills with a pass between.
+  const ch = CELL * cam.th,
+    tip = (S.fallen * TAU) / 4,
     rows = highest - lowest,
     middle = (highest + lowest) / 2;
   const across = mix(ch, ((tall ? 0.94 : 0.8) * W) / rows, S.fallen),
-    pile = mix(tall ? min(0.0125 * W, 6) : 0.0052 * W, ((tall ? 0.2 : 0.3) * H) / widest, S.fallen);
-  const px = mix((tall ? 0.95 : 0.93) * W, W / 2, S.fallen),
-    py = mix(cam.y - (middle * CELL - cam.tick) * dir * cam.th, S.line, S.fallen) - sin(S.fallen * Math.PI) * 0.15 * H;
+    pile = mix(((tall ? 0.2 : 0.165) * W) / widest, ((tall ? 0.2 : 0.3) * H) / widest, S.fallen);
+  const px = mix((tall ? 0.012 : 0.022) * W, W / 2, S.fallen),
+    py = mix(Y(middle * CELL), S.line, S.fallen) - sin(S.fallen * Math.PI) * 0.15 * H;
+  const held = study[clamp(floor(S.at) - 3, 0, bars.length - 1)];
   const ring = L.ring.r * (still ? 0.86 : 0.74 + 0.26 * S.breath);
   const [fx, fy, fr, fk] = S.flock;
   const wing = tall ? 3.7 : clamp(H * 0.0062, 4.6, 7);
@@ -153,27 +178,58 @@ export function arrange(S, L, time, pointer, still) {
     };
 
     // Landing as a trade.
-    const p = i < TRADES && S.t < 84 ? prints[i] : null;
+    const p = i < TRADES && S.t < 84 ? prints[i] : null; // earliest first
     const went = p ? clamp((S.trades - i) / S.window) * (1 - smooth(clamp((S.lift - h1 * 1.5 - 0.8 * (1 - p.rank / widest)) / 1.5))) : 0;
     if (went > 0) {
       const e = smooth(went),
-        q = smooth(clamp(S.profile * 1.7 - 0.7 * (i / TRADES))),
+        sent = p.trapped ? smooth(clamp(S.ahead * 2.2 - 1.2 + 0.2 * h1)) : smooth(clamp((S.filed - p.bar - p.u - 1.1 - h2 * 0.8) / 2.6)),
         buying = p.buy === dir > 0;
-      let tx = cam.x + (p.bar - cam.bar) * cam.bw + p.col * cw,
-        ty = cam.y - (p.tick - cam.tick) * dir * cam.th;
-      if (q > 0) {
+      // First where the trade was done.
+      let tx = X(p.bar + 0.5 + p.col * 0.62),
+        ty = Y(p.tick),
+        ta = (-TAU / 4) * (p.buy ? 1 : -1) * dir;
+      // Anyone who sold the failed low is stuck there until they have to buy.
+      const out2 = p.trapped ? smooth(clamp(S.ahead * 2 - 0.35 * h1)) * (1 - sent) : 0;
+      if (out2 > 0) {
+        tx = mix(tx, X(S.at + 0.5 - h2 * 1.6), out2);
+        ty = mix(ty, Y(S.now) + (h1 - 0.5) * 0.05 * H, out2);
+      }
+      if (sent > 0) {
         const v = (p.row - middle) * dir * across,
           s = (p.rank + 0.5) * pile;
-        tx = mix(tx, px + v * sin(tip) - s * cos(tip), q);
-        ty = mix(ty, py - v * cos(tip) - s * sin(tip), q);
+        tx = mix(tx, px - v * sin(tip) + s * cos(tip), sent);
+        ty = mix(ty, py - v * cos(tip) - s * sin(tip), sent) - (S.fallen > 0 ? 0 : sin(sent * Math.PI) * (h1 - 0.5) * 0.09 * H);
+        ta = turnTo(ta, (-TAU / 4) * dir - tip, sent);
       }
-      const arc = sin(went * Math.PI) * (0.02 + 0.1 * storm),
+      const arc = sin(went * Math.PI) * (0.02 + 0.08 * storm),
         turn = i * 0.05 + time * 1.4 * storm;
-      go(tx, ty, mix(ch, across, q) * 0.5, mix(cw, min(pile, across), q) * 0.47, (-TAU / 4) * (p.up ? 1 : -1) * dir + tip, e);
+      const grain = min(cam.bw * 0.24, 3.4);
+      go(tx, ty, mix(grain * 1.5, across * 0.48, sent), mix(grain * 0.9, min(pile, across) * 0.47, sent), ta, e);
       x += cos(turn) * arc * H * (0.35 + h1);
       y += sin(turn) * arc * H * (0.35 + h2) * 0.8;
-      for (let k = 0; k < 3; k++) colour[k] = mix(colour[k], (buying ? ink.up[k] : ink.down[k]) * (0.92 + 0.14 * h1), e);
+      // In the profile: value in one colour, the rest in the other, and the
+      // busiest price lit.
+      const upper = S.poc.next > 0.5 && p.row >= later.low && p.row <= later.high,
+        inside = upper || (p.row >= held.low && p.row <= held.high),
+        most = abs(p.row * CELL - S.poc.tick) < CELL * 0.6 || (S.poc.next > 0.5 && p.row === later.poc);
+      for (let k = 0; k < 3; k++) {
+        const done = buying ? ink.up[k] : ink.down[k],
+          filed = most ? ink.most[k] : inside ? ink.value[k] : ink.rest[k];
+        colour[k] = mix(colour[k], mix(done, filed, sent) * (0.94 + 0.1 * h1), e);
+      }
       sheen = mix(sheen, 0.3, e);
+      // A trade gives way to the candle it helped to make.
+      alpha = mix(1, 0.9, e) * (p.trapped || S.lift > 0 ? 1 : 1 - 0.75 * sin(clamp(sent * 1.4) * Math.PI) * (1 - sent));
+      if (p.trapped && sent < 0.6 && e > 0.8) {
+        // Hot and stuck, then swept up with the price that is hurting them.
+        const pulse = 0.85 + 0.15 * sin(time * 6 + i);
+        hl *= 1.25 * pulse;
+        hw *= 1.25 * pulse;
+        colour[0] = 1;
+        colour[1] = mix(0.24, 0.66, out2);
+        colour[2] = mix(0.1, 0.2, out2);
+        alpha = 1;
+      }
     }
 
     // Planted, one golden turn after another.

@@ -1,5 +1,5 @@
 import { TAU, GOLDEN, MINOR, sin, cos, min, max, floor, round, clamp, mix, smooth, step, random } from "./math.js";
-import { LEG, MARK } from "./session.js";
+import { LEG, MARK, RANGE, TURNS, bars, forming, later, reading, study } from "./session.js";
 import { climb } from "./terrain.js";
 // Lines drawn over the picture: the lightning, the ladder of light, the circle
 // it becomes, and the climb the camera backs out of. No labels.
@@ -34,6 +34,123 @@ function forge(seed) {
   return paths;
 }
 const bolts = [forge(77), forge(1203)];
+const SUPPORT = [56, 170, 130],
+  RESISTANCE = [146, 96, 196];
+const tint = (a, b, f, alpha) => `rgba(${a.map((v, i) => Math.round(mix(v, b[i], f)))},${alpha})`;
+const CELL = 1.5;
+
+// What a trader would have on the screen, each reading only as far as price
+// has gone: the zones, VWAP with its deviations, and the point of control.
+function studies(g, S, L, X, Y) {
+  const { W, tall } = L,
+    { camera: cam, dir, storm, at, chart } = S,
+    edge = cam.x - cam.bw;
+  const zone = (low, high, from, on, side) => {
+    if (on < 0.01) return;
+    const x = max(X(from), edge),
+      wash = g.createLinearGradient(x, 0, x + W * 0.1, 0),
+      strength = on * mix(0.24, 0.32, storm);
+    wash.addColorStop(0, tint(RESISTANCE, SUPPORT, side, 0));
+    wash.addColorStop(1, tint(RESISTANCE, SUPPORT, side, strength));
+    g.globalAlpha = 1;
+    g.fillStyle = wash;
+    g.fillRect(x, min(Y(low), Y(high)), W - x, Math.abs(Y(high) - Y(low)));
+  };
+  // Sellers defend the range high until it breaks. Then buyers do.
+  const buy = dir > 0 ? 1 : 0;
+  zone(RANGE.low - 2.5, RANGE.low + 6, 31, S.zones.low, buy);
+  zone(RANGE.high - 5, RANGE.high + 2, 20, S.zones.high, dir > 0 ? S.zones.kept : 1 - S.zones.kept);
+
+  if (S.poc.on > 0.01) {
+    const across = (tick, on) => {
+      g.globalAlpha = on * 0.85;
+      g.strokeStyle = tint(S.ink.most.map((v) => v * 255), [0, 0, 0], 0, 1);
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo((tall ? 0.012 : 0.022) * W, Y(tick));
+      g.lineTo(mix(edge, W * 0.985, on), Y(tick));
+      g.stroke();
+    };
+    across(S.poc.tick, S.poc.on);
+    if (S.poc.next > 0.01) across(later.poc * CELL, S.poc.on * S.poc.next);
+  }
+
+  if (chart > 0.01 && at > 2) {
+    // The readings belong to the sky. They stop at the water.
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, W, S.line);
+    g.clip();
+    const line = (m) => {
+      g.beginPath();
+      for (let i = 1; i + 1 <= min(at, bars.length); i++) if (X(i + 1) > edge) g.lineTo(X(i + 1), Y(study[i].vwap + m * study[i].dev));
+      const r = reading(at);
+      if (at < bars.length) g.lineTo(X(at), Y(r.vwap + m * r.dev));
+    };
+    const calm = [12, 66, 78],
+      loud = [205, 218, 255];
+    g.strokeStyle = tint(calm, loud, storm, 1);
+    for (const m of [-2, -1, 1, 2]) {
+      g.globalAlpha = chart * (Math.abs(m) === 1 ? 0.5 : 0.62);
+      g.lineWidth = Math.abs(m) === 1 ? 1 : 1.2;
+      g.setLineDash(Math.abs(m) === 1 ? [2, 5] : []);
+      line(m);
+      g.stroke();
+    }
+    g.setLineDash([]);
+    g.globalAlpha = chart;
+    g.strokeStyle = tint(calm, [255, 226, 140], storm, 1);
+    g.lineWidth = tall ? 1.8 : 2.4;
+    line(0);
+    g.stroke();
+    g.restore();
+  }
+
+  // Sold at the low with nobody left to sell to. It gets hot in there.
+  if (S.heat > 0.01) {
+    const x = X(MARK.fail + 0.6),
+      y = Y(RANGE.low),
+      far = (tall ? 40 : 70) * (0.7 + 0.3 * S.heat) * (1 + 0.06 * Math.sin(S.t * 6)),
+      glow = g.createRadialGradient(x, y, 0, x, y, far);
+    glow.addColorStop(0, "rgba(255,84,30,.72)");
+    glow.addColorStop(0.35, "rgba(255,84,30,.3)");
+    glow.addColorStop(1, "rgba(255,84,30,0)");
+    g.globalAlpha = S.heat;
+    g.fillStyle = glow;
+    g.fillRect(x - far, y - far, far * 2, far * 2);
+  }
+
+  // The two inflections, measured: what it costs to be wrong, and what it paid,
+  // notched in multiples of that cost.
+  TURNS.forEach(({ bar, entry, stop, until }, k) => {
+    const on = S.turns[k];
+    if (on < 0.01 || at < bar) return;
+    let best = entry;
+    for (let i = floor(bar); i <= min(floor(at), bars.length - 1); i++) {
+      const b = i === floor(at) ? forming(at) : bars[i];
+      if (i < until) best = max(best, i === floor(bar) ? b.close : b.high);
+    }
+    const x = X(bar),
+      wide = max(X(min(at, until) + 0.5) - x, 2),
+      risk = entry - stop;
+    g.globalAlpha = on * 0.7;
+    g.fillStyle = "#e5432a";
+    g.fillRect(x, min(Y(entry), Y(stop)), wide, Math.abs(Y(entry) - Y(stop)));
+    g.globalAlpha = on * 0.2;
+    g.fillStyle = "#fff2cb";
+    g.fillRect(x, min(Y(entry), Y(best)), wide, Math.abs(Y(entry) - Y(best)));
+    g.fillRect(x, min(Y(entry), Y(best)), 1.5, Math.abs(Y(entry) - Y(best)));
+    g.strokeStyle = "#fff2cb";
+    for (let n = 0; entry + n * risk <= best; n++) {
+      g.globalAlpha = on * (n ? 0.4 : 1);
+      g.lineWidth = n ? 1 : 1.6;
+      g.beginPath();
+      g.moveTo(x, Y(entry + n * risk));
+      g.lineTo(x + wide, Y(entry + n * risk));
+      g.stroke();
+    }
+  });
+}
 
 export function drawInk(g, S, L, { cycle }) {
   const { W, H, tall, head } = L,
@@ -47,6 +164,8 @@ export function drawInk(g, S, L, { cycle }) {
     for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
     g.stroke();
   };
+
+  if (S.at > 0 && S.t < 66) studies(g, S, L, X, Y);
 
   if (S.bolt) {
     const { i, glow, grow } = S.bolt,

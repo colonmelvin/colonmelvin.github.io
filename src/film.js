@@ -1,5 +1,5 @@
-import { TAU, MINOR, MAJOR, SEEDS_LOG, clamp, exp, hill, max, min, mix, pow, sin, step, track } from "./math.js";
-import { LEG, bars, printed } from "./session.js";
+import { TAU, MINOR, MAJOR, SEEDS_LOG, abs, clamp, exp, sqrt, hill, max, min, mix, pow, sin, step, track } from "./math.js";
+import { CELL, LEG, MARK, bars, printed, study, forming } from "./session.js";
 
 // One take, in seconds. The day runs from the last stars to the next ones, then
 // starts again with the other side in control.
@@ -8,7 +8,7 @@ export const NIGHT = 103.5;
 // The breakout and the second push, each with its own bolt.
 export const STRIKES = [33.4, 43.9];
 // Stills for visitors who prefer less motion.
-export const STILLS = [6.5, 21, 31.2, 38.5, 48.5, 60.8, 66.4, 78.4, 89, 96.2, 103.5];
+export const STILLS = [6.5, 21, 32.4, 36.6, 43.3, 50.2, 55.6, 60.8, 66.4, 78.4, 89, 96.2, 103.5];
 
 const rgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const palette = (rows) => rows.map(([t, line]) => [t, line.split(" ").flatMap(rgb)]);
@@ -50,6 +50,12 @@ const PIGMENT = palette([
   [101, "fff6d6 c9d6cf 23385a fffbe6 f1ecca c3d3cd 3b5578 9fb9c4 fff6d6"],
 ]);
 
+// The profile: inside value, outside value, busiest price.
+const BOOK = palette([
+  [0, "2f7f9c 8f7a4c c93d0a"], [31.5, "2f7f9c 8f7a4c c93d0a"], [33.8, "7fb2f0 8b7f66 fff6d6"], [49.5, "7fb2f0 8b7f66 fff6d6"],
+  [54.5, "2a7a98 a98645 c93d0a"], [61, "2a7a98 a98645 c93d0a"], [65.5, "f2a516 6b3514 f2a516"], [68, "8a3a0c 35140a 8a3a0c"],
+]);
+
 export function layout(W, H) {
   const tall = W < 700 || W / H < 0.86;
   const head = tall ? { x: 0.5 * W, y: 0.45 * H, r: min(0.36 * W, 0.24 * H) } : { x: 0.5 * W, y: 0.49 * H, r: min(0.3 * H, 0.22 * W) };
@@ -60,8 +66,8 @@ export function layout(W, H) {
 // Bars printed by each second. Straight runs, so price never stops to breathe
 // except where the market did.
 const RUN = [
-  [7, 0], [13, 13], [21, 34], [25, 41], [29.2, 49.4], [30.6, 51], [32.4, 52.4], [33.4, 53],
-  [36.8, 58], [43.8, 63.9], [47.8, 70], [50, 73], [57.5, 100],
+  [6.6, 0], [10, 8], [23, 54], [28.4, 66.6], [31.2, 68.9], [33.4, 70],
+  [37.2, 77], [43.9, 87], [48.6, 96], [57.4, 128],
 ];
 export function printing(t) {
   if (t <= RUN[0][0]) return 0;
@@ -71,7 +77,7 @@ export function printing(t) {
         [b, vb] = RUN[i];
       return mix(va, vb, (t - a) / (b - a));
     }
-  return 100;
+  return bars.length;
 }
 const bar = (at) => bars[min(bars.length - 1, Math.floor(at))];
 // Waves are as high as the last few bars were tall, and like any sea they take
@@ -86,8 +92,8 @@ const reach = (t) => {
 };
 const rough = (t) => {
   let most = 0;
-  for (let k = 0; k < 14; k++) most = max(most, (reach(t - k * 0.6) - 4.6) * exp(-k * 0.6 * (t < 33 ? 0.42 : 0.055)));
-  return clamp(most / 19) * step(6, 10, t) * (1 - step(52, 59, t));
+  for (let k = 0; k < 14; k++) most = max(most, (reach(t - k * 0.6) - (t < 33 ? 8.5 : 6.5)) * exp(-k * 0.6 * (t < 33 ? 0.42 : 0.055)));
+  return clamp(most / 9.5) * step(6, 10, t) * (1 - step(52, 59, t));
 };
 // Bars arrive one at a time and water does not. Average each reading over the
 // seconds around it, so the sea swells and settles without a flicker.
@@ -112,6 +118,8 @@ function settle(read, width) {
 }
 export const swell = settle(rough, 1.1);
 const price = settle((t) => bar(printing(t)).close, 0.55);
+// The busiest price steps from one row to the next. The line that marks it glides.
+const busiest = settle((t) => study[clamp(Math.floor(printing(t)) - 1, 0, MARK.top)].poc, 0.7);
 // Zooming out, with a breath each time the picture matches itself.
 export const octave = (t) => {
   const z = clamp((t - 84) / 6.6) * 3;
@@ -121,7 +129,8 @@ export const octave = (t) => {
 export function film(t, L, { dir, open, breath }) {
   const { W, H, tall, head } = L;
   const air = track(AIR, t),
-    ink = track(PIGMENT, t);
+    ink = track(PIGMENT, t),
+    book = track(BOOK, t);
   const under = (1 - dir) / 2;
   const at = printing(t);
   const storm = track([[29.5, 0], [32.6, 0.32], [33.7, 1], [37, 0.86], [41, 0.5], [43.4, 0.62], [44.2, 1], [48, 0.86], [55.5, 0]], t);
@@ -131,15 +140,22 @@ export function film(t, L, { dir, open, breath }) {
 
   // The camera backs away when price leaves, and again when the day is done.
   const mid = (LEG.low + LEG.top) / 2;
-  const near = tall ? { x: 0.8, y: 0.44, bw: 0.034, th: 0.0056 } : { x: 0.72, y: 0.455, bw: 0.0172, th: 0.0088 };
-  const wide = tall ? { x: 0.86, y: 0.42, bw: 0.0215, th: 0.0036 } : { x: 0.79, y: 0.415, bw: 0.0142, th: 0.0047 };
-  const all = tall ? { x: 0.95, y: 0.42, bw: 0.009, th: 0.0034 } : { x: 0.86, y: 0.415, bw: 0.0072, th: 0.0044 };
-  const cam = (k) => track([[33.2, near[k]], [37.4, wide[k]], [48.4, wide[k]], [55, all[k]]], t);
-  const camera = { x: cam("x") * W, y: cam("y") * H, bw: cam("bw") * W, th: cam("th") * H, bar: at, tick: track([[33.2, 0], [37.4, mid]], t) };
+  const near = tall ? { left: 0.2, right: 0.86, y: 0.455, bw: 0.0205, th: 0.0056 } : { left: 0.2, right: 0.86, y: 0.475, bw: 0.0093, th: 0.0082 };
+  const wide = tall ? { left: 0.2, right: 0.84, y: 0.415, bw: 0.0135, th: 0.0036 } : { left: 0.2, right: 0.86, y: 0.41, bw: 0.0068, th: 0.0045 };
+  const all = tall ? { left: 0.2, right: 0.96, y: 0.415, bw: 0.0059, th: 0.0035 } : { left: 0.2, right: 0.96, y: 0.41, bw: 0.0059, th: 0.0044 };
+  const cam = (k) => track([[33.4, near[k]], [37.2, wide[k]], [48.4, wide[k]], [56, all[k]]], t);
+  // The low of the day keeps its place on the screen as the camera backs away.
+  const floorAt = (c) => c.y + dir * ((c === near ? 6 : mid) - LEG.low) * c.th,
+    ground = track([[33.4, floorAt(near)], [37.2, floorAt(wide)], [48.4, floorAt(wide)], [56, floorAt(all)]], t);
+  // The session stays pinned to the profile until it runs out of room.
+  const bw = cam("bw"),
+    spill = at - (cam("right") - cam("left")) / bw,
+    first = (spill + sqrt(spill * spill + 9)) / 2;
+  const camera = { x: cam("left") * W, y: ground * H, bw: bw * W, th: cam("th") * H, bar: first - 1.5 / (1 + abs(spill)), tick: LEG.low };
 
   // The tide goes with price.
   const shore = (tall ? 0.8 : 0.765) * H;
-  const tide = (price(t) - camera.tick) * dir * 0.0007 * H * hill(7, 10, 52, 58, t);
+  const tide = (price(t) - track([[33.4, 6], [37.2, mid]], t)) * dir * 0.0007 * H * hill(7, 10, 52, 58, t);
   const sea = shore - tide;
 
   // One light: sun, then moon.
@@ -181,9 +197,9 @@ export function film(t, L, { dir, open, breath }) {
   // The flock: where the crowd is when it is not doing anything else.
   const c = (x, y, r, fold) => [x * W, y * H, r * H * (tall ? 0.56 : 1), fold];
   // Through the storm it stays on the side price came from, clear of the path.
-  const side = (x, y, r, k) => c(x - (tall ? 0.14 : 0.1), dir > 0 ? (tall ? y * 0.7 : y) : 0.76 - y, r * (dir > 0 ? 1 : 0.85), k);
+  const side = (x, y, r, k) => c(x - (tall ? 0.14 : 0.1), dir > 0 ? (tall ? y * 0.62 : y) : 0.76 - y, r * (dir > 0 ? 1 : 0.85), k);
   const flock = track(
-    [[0, c(0.16, 0.36, 0.13, 0.8)], [6, c(0.44, 0.3, 0.15, 0.95)], [11, c(0.62, 0.17, 0.1, 0.8)], [18, c(0.4, 0.15, 0.09, 0.75)], [25, c(0.56, 0.16, 0.085, 0.6)], [30, c(0.6, 0.17, 0.06, 0.3)], [32.8, c(0.62, 0.18, 0.055, 0.25)], [35, side(0.55, 0.25, 0.2, 1.1)], [40, side(0.44, 0.24, 0.16, 0.95)], [43.6, side(0.5, 0.24, 0.15, 0.9)], [46.5, side(0.56, 0.24, 0.2, 1.15)], [54, side(0.4, 0.22, 0.13, 0.9)], [60, tall ? c(0.24, 0.42, 0.12, 0.85) : c(0.42, 0.2, 0.12, 0.85)], [62, tall ? c(0.26, 0.4, 0.12, 0.85) : c(0.44, 0.2, 0.12, 0.85)], [66, c(0.5, 0.22, 0.13, 0.85)], [70, tall ? c(0.5, 0.13, 0.13, 0.9) : c(0.14, 0.3, 0.14, 1)], [77, tall ? c(0.5, 0.13, 0.13, 0.9) : c(0.15, 0.36, 0.15, 1)], [81, c(0.5, 0.42, 0.24, 1)], [85, c(0.3, tall ? 0.14 : 0.2, 0.13, 1)], [91, c(0.24, tall ? 0.15 : 0.22, 0.12, 0.95)], [95, c(0.42, 0.26, 0.16, 1.05)], [99, c(0.6, 0.5, 0.12, 0.9)], [LENGTH, c(0.16, 0.36, 0.13, 0.8)]],
+    [[0, c(0.16, 0.36, 0.13, 0.8)], [6, c(0.44, 0.3, 0.15, 0.95)], [11, c(0.4, 0.15, 0.1, 0.8)], [18, c(0.56, 0.12, 0.085, 0.75)], [25, c(0.74, 0.13, 0.075, 0.6)], [30, c(0.8, 0.14, 0.055, 0.3)], [32.8, c(0.8, 0.15, 0.05, 0.25)], [35, side(0.55, 0.25, 0.2, 1.1)], [40, side(0.44, 0.24, 0.16, 0.95)], [43.6, side(0.5, 0.24, 0.15, 0.9)], [46.5, side(0.56, 0.24, 0.2, 1.15)], [54, side(0.4, 0.22, 0.13, 0.9)], [60, tall ? c(0.24, 0.42, 0.12, 0.85) : c(0.42, 0.2, 0.12, 0.85)], [62, tall ? c(0.26, 0.4, 0.12, 0.85) : c(0.44, 0.2, 0.12, 0.85)], [66, c(0.5, 0.22, 0.13, 0.85)], [70, tall ? c(0.5, 0.13, 0.13, 0.9) : c(0.14, 0.3, 0.14, 1)], [77, tall ? c(0.5, 0.13, 0.13, 0.9) : c(0.15, 0.36, 0.15, 1)], [81, c(0.5, 0.42, 0.24, 1)], [85, c(0.3, tall ? 0.14 : 0.2, 0.13, 1)], [91, c(0.24, tall ? 0.15 : 0.22, 0.12, 0.95)], [95, c(0.42, 0.26, 0.16, 1.05)], [99, c(0.6, 0.5, 0.12, 0.9)], [LENGTH, c(0.16, 0.36, 0.13, 0.8)]],
     t,
   );
 
@@ -210,14 +226,25 @@ export function film(t, L, { dir, open, breath }) {
     sea: { uSea: sea, uSwell: chop, uFade: 1 - flat, uDisc: disc * (1 - open), uDeep: blend(dark, top, 0.3), uShallow: blend(blend(middle, low, 0.3), top, 0.25), uFoam: blend(blend(middle, [1, 1, 0.94], 0.62), pick(air, 4), 0.18) },
     line: sea,
     mirror: 0.34 * (1 - flat) * (1 - clamp(chop * 2.6)) * (1 - 0.6 * night) * (1 - 0.7 * open),
-    ink: { up: pick(ink, 0), down: pick(ink, 1), edge: pick(ink, 2), heart: pick(ink, 3), ring: pick(ink, 4), rim: pick(ink, 5), root: pick(ink, 6), tip: pick(ink, 7), bird: pick(ink, 8) },
+    ink: { up: pick(ink, 0), down: pick(ink, 1), edge: pick(ink, 2), heart: pick(ink, 3), ring: pick(ink, 4), rim: pick(ink, 5), root: pick(ink, 6), tip: pick(ink, 7), bird: pick(ink, 8), value: pick(book, 0), rest: pick(book, 1), most: pick(book, 2) },
     haze: track([[0, 0.9], [30, 0.8], [34, 0.45], [55, 0.85], [94, 0.9], [102, 0.6]], t),
     // Trades in flight: the more hurry, the more of them in the air at once.
-    window: track([[7, 44], [30, 34], [33.4, 34], [35, 80], [48, 80], [52, 60]], t),
+    window: track([[7, 44], [30, 34], [33.4, 34], [35, 62], [48, 62], [52, 50]], t),
     // Most of a bar's crowd is on its way before the bar is.
-    early: track([[7, 0], [9, 32], [30, 26], [33.4, 26], [35, 66], [48, 66], [52, 60]], t),
+    early: track([[7, 0], [9, 32], [30, 26], [33.4, 26], [35, 50], [48, 50], [52, 44]], t),
     lift: t > 66.8 ? t - 66.8 : 0,
-    profile: step(57.6, 60.6, t),
+    // Once a bar is done its trades cross to the profile.
+    filed: at + 8 * step(56.6, 59.6, t),
+    ahead: track([[30, 0], [33.4, 0], [35.8, 1]], t), // the trapped, on their way out
+    now: at < bars.length ? forming(at).close : bars.at(-1).close,
+    // Everything a trader would have on the screen.
+    chart: hill(8.4, 12, 57.6, 59.6, t),
+    candles: 1 - step(57.4, 59.6, t),
+    poc: { on: hill(14, 16, 60, 62, t), tick: busiest(t) * CELL, next: step(51.5, 54, t) },
+    zones: { low: hill(16.5, 19, 36, 39, t), high: hill(12.6, 15, 46.5, 50, t), kept: step(34.6, 36, t) },
+    // Both turns are up together once the second has paid.
+    turns: [max(hill(32.6, 33.4, 37.6, 39.4, t), hill(46.6, 48, 51, 53, t)), hill(43.6, 44.4, 51, 53, t)],
+    heat: hill(29.8, 32.8, 33.6, 35.2, t),
     fallen: step(61.8, 65.4, t),
     planted: t >= 69 && t < 84,
     plant,
@@ -231,7 +258,8 @@ export function film(t, L, { dir, open, breath }) {
     lights: t > 90 ? t - 98 : -1,
     fall: { m: 0.5 * pow(MINOR, 3 - octave(t)), y: pow(MAJOR, 3 - octave(t)) },
   };
-  shot.trades = printed(at) + shot.early;
+  // At the close the last few in the air come down too.
+  shot.trades = printed(at) + shot.early + shot.window * step(57, 58.6, t);
   return shot;
 }
 // Light or dark controls, by what the water is doing behind them.
