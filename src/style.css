@@ -113,7 +113,7 @@ header {
   z-index: 3;
   inset: 0 0 auto;
   display: grid;
-  grid-template-columns: auto auto 1fr auto;
+  grid-template-columns: auto auto 1fr auto auto;
   align-items: baseline;
   gap: clamp(16px, 2.4vw, 40px);
   padding: max(20px, env(safe-area-inset-top)) var(--edge) 0;
@@ -135,14 +135,22 @@ header > * {
   font-feature-settings: "lnum", "tnum";
   min-width: 5em;
 }
-.jump {
+.play {
   justify-self: end;
+  min-width: 2.9em;
+  text-align: right;
+  visibility: hidden;
+}
+.plays.midday .play {
+  visibility: visible;
 }
 header a,
 header button {
   padding: 12px 0;
 }
 .jump,
+.play,
+.next,
 .sound {
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
@@ -150,12 +158,8 @@ header button {
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   transition: text-decoration-color 0.2s;
 }
-:is(.jump, .sound, .begin, .controls button, .leave):hover {
+:is(.jump, .play, .next, .sound, .controls button, .leave):hover {
   text-decoration-color: currentColor;
-}
-.sound {
-  min-width: 5.4em;
-  text-align: right;
 }
 
 main {
@@ -219,11 +223,35 @@ h2 {
 #open p {
   font-size: 1.22em;
 }
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6em 1.1em;
+  margin-top: 1.4em;
+}
+#open .start {
+  max-width: none;
+}
 .begin {
-  margin-top: 1.5em;
-  padding: 0.5em 0;
-  text-underline-offset: 0.28em;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  font: 400 1.3em/1 var(--display);
+  padding: 0.62em 1.15em 0.58em;
+  border-radius: 2em;
+  background: var(--gold);
+  color: var(--umber);
+  text-decoration: none;
+  transition: background 0.2s;
+}
+.begin:hover {
+  background: var(--lemon);
+}
+:root:not(.live) .begin:hover {
+  background: #fff;
+}
+.next {
+  align-self: start;
+  font-weight: 700;
+  padding: 0.3em 0 0.5em 1em;
 }
 #rule {
   --long: 230svh;
@@ -292,11 +320,12 @@ h2 {
   margin-top: 1.7em;
 }
 #turn {
+  justify-self: end;
   font: 400 1.7em/1 var(--display);
 }
 #verdict {
-  grid-column: 1 / -1;
-  min-height: 1.5em;
+  padding-top: 0.3em;
+  min-height: 1.8em;
 }
 input[type="range"] {
   grid-column: 1 / -1;
@@ -582,7 +611,15 @@ dialog .sound {
     display: none;
   }
   header {
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: 1fr auto auto auto;
+  }
+}
+@media (max-width: 350px) {
+  header {
+    gap: 11px;
+  }
+  .play {
+    min-width: 0;
   }
 }
 /* Small phones. */

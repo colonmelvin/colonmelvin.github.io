@@ -1,6 +1,6 @@
 # Between Sessions
 
-Colon Melvin’s personal site, published at [colonmelvin.com](https://colonmelvin.com). One trading day, told by a sunflower, in eleven scenes you scroll through.
+Colon Melvin’s personal site, published at [colonmelvin.com](https://colonmelvin.com). One trading day, told by a sunflower, in eleven scenes you can play or scroll through.
 
 ## The idea
 
@@ -26,11 +26,12 @@ Use Node 24 or later. `npm ci`, then `npm run dev`. For a production preview, `n
 - `src/seeds.js`: where each seed is at any moment.
 - `src/terrain.js`: the stroke that repeats into mountains.
 - `src/stage.js`: the WebGL sky, ranges and seeds. `src/ink.js`: the lines drawn over them.
+- `src/play.js`: “Play the day”, which scrolls at reading speed until you take over.
 - `src/practices.js` and `src/audio.js`: the six practices and the opt-in sound.
 
 ## Accessibility
 
-The story is ordinary HTML and reads without WebGL. With reduced motion, each scene holds still and fades to the next.
+The story is ordinary HTML and reads without WebGL. With reduced motion, each scene holds still and fades to the next, and the day never plays itself.
 
 ## Publishing
 

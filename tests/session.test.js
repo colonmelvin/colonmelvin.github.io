@@ -1,3 +1,4 @@
+import { plan, speed } from "../src/play.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bars, prints, profile, printed, overlap, SEEDS, LEG, MARK } from "../src/session.js";
@@ -60,4 +61,23 @@ test("the mountain is the same stroke, six rounds deep", () => {
   const [, a, b, top] = child[1];
   assert.ok(Math.abs(a.y - 0.618) < 0.001 && Math.abs(b.y - 0.382) < 0.001 && top.y === 1);
   for (const r of [...ranges, sample(child.at(-1))]) assert.ok(r.every(Number.isFinite));
+});
+
+test("the day plays through in about two minutes, with time to read each scene", () => {
+  const vh = 800,
+    high = [1.5, 2.3, 2, 1.9, 3, 2.1, 1.9, 3, 2.9, 1.8, 1],
+    words = [9, 45, 34, 38, 40, 40, 38, 44, 62, 26, 20];
+  let top = 0;
+  const scenes = high.map((h, i) => ({ top: (top += i ? high[i - 1] * vh : 0), high: h * vh, words: words[i] })),
+    route = plan(scenes, vh),
+    held = scenes.map(() => 0);
+  let y = 0,
+    seconds = 0;
+  for (; y < route.end - 0.5 && seconds < 300; seconds += 1 / 60) {
+    const i = scenes.findIndex((k) => y >= k.top && y < k.top + k.high - vh);
+    if (i >= 0) held[i] += 1 / 60;
+    y += speed(route, y) / 60;
+  }
+  assert.ok(seconds > 80 && seconds < 150, `${seconds.toFixed(0)} seconds`);
+  for (let i = 1; i < 10; i++) assert.ok(words[i] / held[i] < 4, `scene ${i}: ${(words[i] / held[i]).toFixed(1)} words a second`);
 });

@@ -6,6 +6,7 @@ import { arrange, buffer } from "./seeds.js";
 import { REST, clock, layout, lightInk, scene } from "./story.js";
 import { drawInk } from "./ink.js";
 import { initAudio } from "./audio.js";
+import { initPlay, plan } from "./play.js";
 import { initPractices } from "./practices.js";
 
 const $ = (s) => document.querySelector(s),
@@ -56,8 +57,11 @@ const audio = initAudio(() => ({
 let now = null;
 const practices = initPractices({ reduced: still, chime: audio.chime, changed: () => (audio.updateSound(), request()) });
 
+let route = null;
 function measure() {
   tops = sections.map((el) => [el.offsetTop, el.offsetHeight]);
+  const words = (el) => [...el.querySelectorAll("h1, h2, p:not([hidden])")].map((p) => p.textContent.trim()).join(" ").split(/\s+/).length;
+  route = plan(sections.map((el, i) => ({ top: tops[i][0], high: tops[i][1], words: words(el) })), innerHeight);
 }
 function resize() {
   const W = sceneBox.clientWidth,
@@ -80,6 +84,7 @@ function scrolled() {
   let k = 0;
   while (k < tops.length - 1 && y >= tops[k + 1][0]) k++;
   goal = k + clamp((y - tops[k][0]) / tops[k][1]);
+  root.classList.toggle("midday", y > vh * 0.3 && y < route.end - 2);
   sections.forEach((el, i) => {
     // Words fade up as they arrive and away as they leave.
     const [top, high] = tops[i],
@@ -234,6 +239,23 @@ addEventListener("resize", () => {
   timer = setTimeout(resize, 90);
 });
 document.fonts.ready.then(resize);
+
+// The day plays itself, unless the reader has asked for less motion.
+if (stage && !still) {
+  root.classList.add("plays");
+  $(".begin").textContent = "Play the day";
+  const button = $(".play"),
+    day = initPlay(
+      () => route,
+      (on) => (button.textContent = on ? "Pause" : "Play"),
+    );
+  button.onclick = day.toggle;
+  for (const a of $$(".begin, .next"))
+    a.onclick = (e) => {
+      e.preventDefault();
+      day.start();
+    };
+}
 
 resize();
 if (still) s = REST[floor(min(goal + 0.4, 10))];

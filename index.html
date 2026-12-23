@@ -30,8 +30,9 @@
     <header>
       <a href="#open" class="name">Colon Melvin</a>
       <span id="clock" aria-hidden="true">6:48 am</span>
+      <button class="play" type="button" data-keep>Play</button>
       <a href="#night" class="jump">Breathe</a>
-      <button class="sound" type="button" aria-pressed="false">Sound off</button>
+      <button class="sound" data-keep type="button" aria-pressed="false">Sound off</button>
     </header>
 
     <main>
@@ -39,7 +40,10 @@
         <div class="words">
           <h1>Between Sessions</h1>
           <p>One trading day, told by a sunflower.</p>
-          <a class="begin" href="#rule">Scroll to start the day</a>
+          <div class="start">
+            <a class="begin" href="#rule">Start the day</a>
+            <span>or just scroll</span>
+          </div>
         </div>
       </section>
 
@@ -55,6 +59,7 @@
             <output id="turn" for="angle">137.51°</output>
             <input id="angle" type="range" min="136.51" max="138.51" step="0.01" value="137.51" />
             <p id="verdict">No gaps anywhere.</p>
+            <a class="next" href="#balance">Open the market</a>
           </div>
         </div>
       </section>
@@ -92,7 +97,7 @@
             This is initiative. Sellers hit every bid, then the one below it. The candles stop
             overlapping, and the range that filled your screen all morning shrinks to a smudge.
           </p>
-          <fieldset class="side">
+          <fieldset class="side" data-keep>
             <legend>Who stops waiting</legend>
             <label><input type="radio" name="side" value="buy" checked /><span>Buyers</span></label>
             <label><input type="radio" name="side" value="sell" /><span>Sellers</span></label>

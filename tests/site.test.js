@@ -64,6 +64,33 @@ test("page", { concurrency: true }, async (t) => {
       await p.locator("#strokes").filter({ hasText: "1458" }).waitFor();
       assert.equal(audio.length, 0);
     }),
+    t.test("the day plays itself, and hands over when you scroll", async (t) => {
+      const { p } = await visit(t, desktop);
+      const y = () => p.evaluate(() => scrollY),
+        past = (id) => p.waitForFunction((id) => scrollY > document.getElementById(id).offsetTop, id);
+      await p.getByRole("link", { name: "Play the day" }).click();
+      await past("rule");
+      await p.getByRole("button", { name: "Pause" }).waitFor();
+      await p.mouse.move(900, 500);
+      await p.mouse.wheel(0, 40);
+      const play = p.getByRole("button", { name: "Play", exact: true });
+      await play.waitFor();
+      await p.waitForTimeout(400);
+      const rest = await y();
+      await p.waitForTimeout(500);
+      assert.equal(await y(), rest);
+      // The dial is where a visitor can think the page is over. It has its own way on.
+      await go(p, "rule", 0.52);
+      await p.getByRole("link", { name: "Open the market" }).click();
+      await past("balance");
+      // Choosing a side does not interrupt; the header button does.
+      await p.keyboard.press("Escape");
+      await go(p, "initiative", 0.2);
+      await play.click();
+      await p.getByText("Sellers", { exact: true }).click();
+      await p.getByRole("button", { name: "Pause" }).click();
+      await play.waitFor();
+    }),
     t.test("the dial leaves the golden angle and comes home", async (t) => {
       const { p } = await visit(t, desktop);
       await go(p, "rule", 0.2);
@@ -129,6 +156,7 @@ test("page", { concurrency: true }, async (t) => {
         const spill = await p.evaluate(() => {
           const bad = [];
           if (document.documentElement.scrollWidth > innerWidth) bad.push("page is wider than the screen");
+          for (const el of document.querySelectorAll("header > *")) if (el.getBoundingClientRect().right > innerWidth - 12) bad.push(`${el.className || el.id} runs off the header`);
           for (const box of document.querySelectorAll(".words")) {
             const id = box.parentElement.id;
             if (id !== "night" && box.scrollHeight > box.clientHeight + 1) bad.push(`${id} is ${box.scrollHeight - box.clientHeight}px too tall`);
