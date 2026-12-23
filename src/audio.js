@@ -1,4 +1,5 @@
-import { $$, sin } from "./tools.js";
+import { exp, sin } from "./math.js";
+const $$ = (s) => [...document.querySelectorAll(s)];
 export function initAudio(readScene) {
   // Sound is opt-in. The room tone and both bells are the site's own recordings.
   let ac = null,
@@ -16,26 +17,9 @@ export function initAudio(readScene) {
   const recordings = ["/audio/ambient.mp3", "/audio/start-bell.mp3", "/audio/bell.mp3"],
     buffers = [];
   function soundUI() {
-    for (const b of $$(".audio")) {
+    for (const b of $$(".sound")) {
       b.setAttribute("aria-pressed", String(enabled));
-      b.innerHTML =
-        '<svg viewBox="0 0 29 20" aria-hidden="true">' +
-        [4, 9, 16, 7, 13, 5, 2]
-          .map(
-            (h, i) =>
-              '<line x1="' +
-              (2 + i * 4) +
-              '" y1="' +
-              (10 - h / 2) +
-              '" x2="' +
-              (2 + i * 4) +
-              '" y2="' +
-              (10 + h / 2) +
-              '"/>',
-          )
-          .join("") +
-        "</svg>Sound " +
-        (enabled ? "on" : "off");
+      b.textContent = "Sound " + (enabled ? "on" : "off");
     }
   }
   function updateSound() {
@@ -123,7 +107,27 @@ export function initAudio(readScene) {
     ring.connect(master);
     bell.start();
   }
-  for (const b of $$(".audio"))
+  // As price moves, each new bar sounds a soft wooden note at its height.
+  const scale = [0, 2, 4, 7, 9];
+  function note(tick, weight) {
+    if (!enabled || !loaded || document.hidden) return;
+    const n = Math.round((tick + 24) / 8),
+      pitch = 174.6 * 2 ** ((scale[((n % 5) + 5) % 5] + 12 * Math.floor(n / 5)) / 12),
+      now = ac.currentTime;
+    for (const [k, level] of [[1, 1], [3.98, 0.16]]) {
+      const osc = ac.createOscillator(),
+        env = ac.createGain();
+      osc.frequency.value = pitch * k;
+      env.gain.setValueAtTime(0, now);
+      env.gain.linearRampToValueAtTime(level * (0.028 + 0.05 * weight), now + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + (0.5 + 0.7 * exp(-pitch / 500)) / k ** 0.5);
+      osc.connect(env);
+      env.connect(master);
+      osc.start(now);
+      osc.stop(now + 1.4);
+    }
+  }
+  for (const b of $$(".sound"))
     b.onclick = async () => {
       enabled = !enabled;
       soundUI();
@@ -145,5 +149,5 @@ export function initAudio(readScene) {
     };
   soundUI();
 
-  return { chime, updateSound, soundStep };
+  return { chime, note, updateSound, soundStep };
 }

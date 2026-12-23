@@ -6,127 +6,211 @@
     <title>Between Sessions · Colon Melvin</title>
     <meta
       name="description"
-      content="An interactive landscape where the rhythms of a trading day move through the trees. Follow the butterfly into a clearing for guided breathing and stillness."
+      content="One trading day, told by a sunflower. How calm turns to chaos and back, in markets, in mountains and in a breath."
     />
     <link rel="canonical" href="https://colonmelvin.com/" />
-    <meta name="theme-color" content="#f6eed9" />
-    <link rel="icon" href="/mark.svg" />
-    <link rel="stylesheet" href="/src/site.css" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://colonmelvin.com/" />
+    <meta property="og:title" content="Between Sessions" />
+    <meta property="og:description" content="One trading day, told by a sunflower." />
+    <meta property="og:image" content="https://colonmelvin.com/images/between-sessions.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#3d95ad" />
+    <link rel="icon" href="/seed.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/federo-latin-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/style.css" />
     <script type="module" src="/src/main.js"></script>
   </head>
   <body>
-    <main aria-label="Between sessions, an interactive landscape">
-      <canvas id="sky" aria-hidden="true"></canvas><canvas id="prices" aria-hidden="true"></canvas>
-      <div id="woods" aria-hidden="true"></div>
-      <canvas
-        id="land"
-        aria-label="An illustrative market and a forest share the same wind. Drag across the trees to explore. Scroll to move through the day."
-      ></canvas>
-      <div id="paper"></div>
-      <header>
-        <button class="audio" aria-pressed="false"></button>
-      </header>
-      <button id="enter" aria-label="Open breathing exercises" aria-haspopup="dialog">
-        <canvas id="gateway" width="280" height="400" aria-hidden="true"></canvas
-        ><canvas id="visitor" width="220" height="220" aria-hidden="true"></canvas
-        ><span aria-hidden="true">Breathe</span>
-      </button>
-      <footer>
-        <button class="play" aria-label="Pause"></button>
-        <button class="phase" title="Next scene"><small>01</small><span>Balance</span></button>
-        <div id="rail">
-          <canvas id="score" aria-hidden="true"></canvas
-          ><input
-            type="range"
-            min="0"
-            max="1000"
-            step="1"
-            value="0"
-            aria-label="Move through the day"
-          />
-          <div id="hint" class="micro">Drag through the day</div>
+    <div id="scene" aria-hidden="true">
+      <canvas id="stage"></canvas>
+      <canvas id="ink"></canvas>
+    </div>
+
+    <header>
+      <a href="#open" class="name">Colon Melvin</a>
+      <span id="clock" aria-hidden="true">6:48 am</span>
+      <a href="#night" class="jump">Breathe</a>
+      <button class="sound" type="button" aria-pressed="false">Sound off</button>
+    </header>
+
+    <main>
+      <section id="open" data-scene="open">
+        <div class="words">
+          <h1>Between Sessions</h1>
+          <p>One trading day, told by a sunflower.</p>
+          <a class="begin" href="#rule">Scroll to start the day</a>
         </div>
-      </footer>
-    </main>
-    <dialog aria-label="Breathing and grounding practices">
-      <img id="photo" src="/images/forest.jpg" decoding="async" fetchpriority="low" alt="" />
-      <div id="veil"></div>
-      <header>
-        <button class="return">
-          <svg viewBox="0 0 26 16"><path d="M24 8H2M9 1L2 8l7 7" /></svg>Return</button
-        ><button class="audio" aria-pressed="false"></button>
-      </header>
-      <canvas id="bloom" aria-hidden="true"></canvas>
-      <div id="words">
-        <small class="micro" id="round">In the clearing</small>
-        <h1 aria-live="polite">Breathe</h1>
-        <p id="instruction">Stay a while or choose a practice.</p>
-      </div>
-      <div id="practices">
-        <div class="pair">
-          <button class="choice">
-            <b>Guided sigh</b><small class="micro">3 rounds · 32 sec</small
-            ><svg viewBox="0 0 26 16"><path d="M2 8h22m-7-7 7 7-7 7" /></svg>
-          </button>
-          <button class="choice">
-            <b>Box breathing</b><small class="micro">4 rounds · 64 sec</small
-            ><svg viewBox="0 0 26 16"><path d="M2 8h22m-7-7 7 7-7 7" /></svg>
-          </button>
-        </div>
-        <button class="subtle micro" id="more" aria-controls="library">
-          More practices <span aria-hidden="true">+</span>
-        </button>
-      </div>
-      <section id="library" hidden aria-labelledby="listTitle">
-        <h2 id="listTitle">More practices</h2>
-        <div class="options">
-          <button class="item" data-start="timer">
-            <b>Meditation</b><small class="micro">1–15 min</small>
-          </button>
-          <button class="item" data-start="stop">
-            <b>STOP</b><small class="micro">4 steps</small>
-          </button>
-          <button class="item" data-start="senses">
-            <b>Grounding</b><small class="micro">5 senses</small>
-          </button>
-          <button class="item" data-start="body">
-            <b>Body scan</b><small class="micro">35 sec</small>
-          </button>
-        </div>
-        <button id="back" class="subtle micro"><span aria-hidden="true">←</span> Breathing</button>
       </section>
-      <div id="durations" hidden>
-        <div class="presets">
-          <button data-minutes="1" aria-label="Start 1 minute">
-            <b>1</b><small class="micro">min</small>
-          </button>
-          <button data-minutes="3" aria-label="Start 3 minutes">
-            <b>3</b><small class="micro">min</small>
-          </button>
-          <button data-minutes="5" aria-label="Start 5 minutes">
-            <b>5</b><small class="micro">min</small>
-          </button>
-          <button data-minutes="10" aria-label="Start 10 minutes">
-            <b>10</b><small class="micro">min</small>
-          </button>
-          <button data-minutes="15" aria-label="Start 15 minutes">
-            <b>15</b><small class="micro">min</small>
-          </button>
+
+      <section id="rule" data-scene="rule">
+        <div class="words">
+          <h2>A sunflower knows one move.</h2>
+          <p>
+            Turn 137.5 degrees and set down a seed. Do it again. Count the spirals at the rim of
+            this one: 89 run one way and 144 run the other.
+          </p>
+          <div class="dial">
+            <label for="angle">Change the turn</label>
+            <output id="turn" for="angle">137.51°</output>
+            <input id="angle" type="range" min="136.51" max="138.51" step="0.01" value="137.51" />
+            <p id="verdict">No gaps anywhere.</p>
+          </div>
         </div>
-        <button id="all" class="subtle micro">
-          <span aria-hidden="true">←</span> More practices
-        </button>
+      </section>
+
+      <section id="balance" data-scene="balance">
+        <div class="words">
+          <h2>Most of the day is calm.</h2>
+          <p>
+            Each seed is now a trade. Price wanders to the edge of its range, finds nobody in a
+            hurry, and wanders back. Traders call this balance.
+          </p>
+        </div>
+      </section>
+
+      <section id="quiet" data-scene="quiet">
+        <div class="words">
+          <h2>Then it gets quieter.</h2>
+          <p data-side="buy">
+            The swings shrink. Price dips under the range, looks around for sellers, and finds none.
+          </p>
+          <p data-side="sell" hidden>
+            The swings shrink. Price pokes above the range, looks around for buyers, and finds none.
+          </p>
+        </div>
+      </section>
+
+      <section id="initiative" data-scene="initiative">
+        <div class="words">
+          <h2>Somebody stops waiting.</h2>
+          <p data-side="buy">
+            This is initiative. Buyers take every offer, then the one above it. The candles stop
+            overlapping, and the range that filled your screen all morning shrinks to a smudge.
+          </p>
+          <p data-side="sell" hidden>
+            This is initiative. Sellers hit every bid, then the one below it. The candles stop
+            overlapping, and the range that filled your screen all morning shrinks to a smudge.
+          </p>
+          <fieldset class="side">
+            <legend>Who stops waiting</legend>
+            <label><input type="radio" name="side" value="buy" checked /><span>Buyers</span></label>
+            <label><input type="radio" name="side" value="sell" /><span>Sellers</span></label>
+          </fieldset>
+        </div>
+      </section>
+
+      <section id="settle" data-scene="settle">
+        <div class="words">
+          <h2>Calm again, somewhere new.</h2>
+          <p>
+            Stack the day’s trades by price and you can see where people agreed: two crowds, joined
+            by a thin neck. The neck is the chaos. It took almost no time, and it moved everything.
+          </p>
+        </div>
+      </section>
+
+      <section id="measure" data-scene="measure">
+        <div class="words">
+          <h2>Measure the move.</h2>
+          <p data-side="buy">
+            Up 89 ticks, back 34, up 89 again: 144 in all. You counted two of those numbers on the
+            flower. The pullback is .382 of the first push, one of the lines traders borrow from
+            Fibonacci.
+          </p>
+          <p data-side="sell" hidden>
+            Down 89 ticks, back 34, down 89 again: 144 in all. You counted two of those numbers on
+            the flower. The pullback is .382 of the first push, one of the lines traders borrow from
+            Fibonacci.
+          </p>
+        </div>
+      </section>
+
+      <section id="bend" data-scene="bend">
+        <div class="words">
+          <h2>Now bend it into a circle.</h2>
+          <p>
+            Go .382 of the way around and you are at 137.5 degrees. The sunflower’s one move is a
+            retracement of a full turn.
+          </p>
+          <p>
+            Whether price respects that number is an old argument. The sunflower has never needed to
+            win it.
+          </p>
+        </div>
+      </section>
+
+      <section id="again" data-scene="again">
+        <div class="words">
+          <h2>Same move, smaller.</h2>
+          <p>
+            Up, back, up is buying. Down, back, down is selling. Side by side they make the mountain
+            a child would draw. Now draw every stroke the same way, and every stroke of those.
+          </p>
+          <p>
+            Charts are built like this too, which is why a minute and a year look alike once you
+            cover the labels.
+          </p>
+          <p class="strokes"><output id="strokes">2</output> strokes</p>
+        </div>
+      </section>
+
+      <section id="view" data-scene="view">
+        <div class="words">
+          <h2>You have seen this view before.</h2>
+          <p>
+            The sun is one turn, repeated. The mountains are one move, repeated. Look at the trees:
+            each one is a price bar.
+          </p>
+        </div>
+      </section>
+
+      <section id="night" data-scene="night">
+        <div class="words">
+          <h2>The market is closed.</h2>
+          <p>That leaves one breath, repeated. Pick a practice and the seeds will keep time.</p>
+          <ul class="practices">
+            <li><button type="button" data-start="sigh"><b>Guided sigh</b><span>32 seconds</span></button></li>
+            <li><button type="button" data-start="box"><b>Box breathing</b><span>64 seconds</span></button></li>
+            <li><button type="button" data-start="body"><b>Body scan</b><span>35 seconds</span></button></li>
+            <li><button type="button" data-start="stop"><b>STOP</b><span>4 steps</span></button></li>
+            <li><button type="button" data-start="senses"><b>Grounding</b><span>5 senses</span></button></li>
+            <li><button type="button" data-start="timer"><b>Meditation</b><span>1 to 15 minutes</span></button></li>
+          </ul>
+          <p class="small">Colon Melvin. The session on this page is drawn, not recorded.</p>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="practice" aria-labelledby="cue">
+      <button class="leave" type="button">
+        <svg viewBox="0 0 26 16" aria-hidden="true"><path d="M24 8H2M9 1L2 8l7 7" /></svg>Back
+      </button>
+      <button class="sound" type="button" aria-pressed="false">Sound off</button>
+      <div class="guide">
+        <p id="about"></p>
+        <h2 id="cue" aria-live="polite"></h2>
+        <p id="detail"></p>
       </div>
-      <div id="stepper" hidden>
-        <button class="micro stop" id="endSteps">End</button>
-        <button class="micro stop" id="previous">Previous</button>
-        <button class="micro stop" id="forward">Next</button>
+      <div class="controls" data-view="durations" hidden>
+        <button type="button" data-minutes="1" aria-label="1 minute">1</button>
+        <button type="button" data-minutes="3" aria-label="3 minutes">3</button>
+        <button type="button" data-minutes="5" aria-label="5 minutes">5</button>
+        <button type="button" data-minutes="10" aria-label="10 minutes">10</button>
+        <button type="button" data-minutes="15" aria-label="15 minutes">15</button>
       </div>
-      <div id="during" hidden>
-        <button class="micro stop" id="hold">Pause</button
-        ><button class="micro stop" id="end">End practice</button>
+      <div class="controls" data-view="steps" hidden>
+        <button type="button" id="previous">Previous</button>
+        <button type="button" id="next">Next</button>
+      </div>
+      <div class="controls" data-view="during" hidden>
+        <button type="button" id="hold">Pause</button>
+        <button type="button" id="end">End</button>
+      </div>
+      <div class="controls" data-view="done" hidden>
+        <button type="button" id="repeat">Again</button>
+        <button type="button" id="another">Choose another</button>
       </div>
     </dialog>
-    <noscript>Enable JavaScript to explore Between Sessions.</noscript>
   </body>
 </html>
