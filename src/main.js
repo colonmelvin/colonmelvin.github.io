@@ -84,7 +84,6 @@ function resize() {
   stage?.resize(W, H, D);
   overlay.width = Math.round(W * D);
   overlay.height = Math.round(H * D);
-  pen.setTransform(D, 0, 0, D, 0, 0);
   pointer.reach = L.tall ? 64 : 104;
   request();
 }
@@ -96,7 +95,9 @@ function paint() {
   const { sky, air, hills, sun, sea } = now,
     lamp = [sun.x, sun.y, sun.r];
   const made = arrange(now, L, time, pointer, still),
-    jolt = still ? 0 : (now.flash * 5 + now.storm ** 3 * now.chop * 1.6) * (L.tall ? 0.6 : 1);
+    // Thunder shakes the crowd and the lines drawn over it together.
+    jolt = still ? 0 : (now.flash * 5 + now.storm ** 3 * now.chop * 1.6) * (L.tall ? 0.6 : 1),
+    shift = [Math.sin(time * 37) * jolt, Math.cos(time * 43) * jolt];
   const land = { uLayer: hills.flatMap((h) => h.layer), uView: hills.flatMap((h) => h.view), uFar: air.far, uNear: air.near };
   stage.draw({
     sky: { ...sky, uTime: time, uWind: wind, uSun: lamp },
@@ -105,10 +106,12 @@ function paint() {
     seeds: buffer,
     behind: made.behind,
     count: made.count,
-    shift: [Math.sin(time * 37) * jolt, Math.cos(time * 43) * jolt],
+    shift,
     mirror: [now.line, now.mirror],
     time,
   });
+  const dense = overlay.width / L.W;
+  pen.setTransform(dense, 0, 0, dense, shift[0] * dense, shift[1] * dense);
   drawInk(pen, now, L, { cycle: guide.cycle });
   root.classList.toggle("bright", !lightInk(at));
   root.dataset.second = String(floor(t));

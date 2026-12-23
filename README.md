@@ -22,7 +22,7 @@ One crowd of 2,584 plays every part: stars, birds, trades, seeds.
 
 The sea is not decoration either: wave height follows the size of the last few bars, and the tide follows price.
 
-The session is drawn, not recorded, and contains no market data. Its anatomy copies real days when a break failed. The path is drawn; everything on the chart is then calculated from its trades: candles, VWAP, deviations, value area and point of control. Gold is up, dark or red is down. On a sell day it is all mirrored.
+The session is drawn, not recorded, and contains no market data. Its anatomy copies real days when a break failed. The path is drawn; everything on the chart is then calculated from its trades: candles, VWAP, deviations, value area and point of control. Pale is up, dark or blue is down, and red only ever means risk. On a sell day it is all mirrored.
 
 ## Controls
 

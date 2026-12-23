@@ -155,7 +155,7 @@ function studies(g, S, L, X, Y) {
 export function drawInk(g, S, L, { cycle }) {
   const { W, H, tall, head } = L,
     { camera: cam, dir } = S;
-  g.clearRect(0, 0, W, H);
+  g.clearRect(-20, -20, W + 40, H + 40);
   g.lineCap = g.lineJoin = "round";
   const X = (bar) => cam.x + (bar - cam.bar) * cam.bw,
     Y = (tick) => cam.y - (tick - cam.tick) * dir * cam.th;

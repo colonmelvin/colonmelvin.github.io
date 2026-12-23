@@ -33,16 +33,16 @@ const AIR = palette([
   [91, "ffb80f ffb30f ffa814 e08a20 ffd45a e88a1c 3a1420 ffb640"],
   [94, DUSK], [97.5, DUSK], [101.5, DARK], [105, DARK], [LENGTH, EARLY],
 ]);
-// buying, selling, edge, head middle, head ring, head rim, petal root, petal tip, bird
+// buying (moonlight), selling (deep water), edge, head middle, head ring, head rim, petal root, petal tip, bird
 const PIGMENT = palette([
   [0, "ffc21f 4b1c0c 2a1006 b9983a 6b3012 f2a31c d4700a ffd035 fff6d6"],
-  [3, "ffc21f 4b1c0c 2a1006 b9983a 6b3012 f2a31c d4700a ffd035 1b3550"],
-  [8, "ffb916 4b1c0c 2a1006 b9983a 6b3012 f2a31c d4700a ffd035 0f3a42"],
-  [31.5, "ffb916 4b1c0c 2a1006 b9983a 6b3012 f2a31c d4700a ffd035 0f2a30"],
-  [33.8, "ffdc55 e0632f 0c1024 b9983a 6b3012 f2a31c d4700a ffd035 f4d98a"],
-  [49.5, "ffdc55 e0632f 0c1024 b9983a 6b3012 f2a31c d4700a ffd035 f4d98a"],
-  [54.5, "f6a90f 4b1c0c 3a1808 b9983a 6b3012 f2a31c d4700a ffd035 0f3a42"],
-  [66.5, "f6a90f 4b1c0c 3a1808 b9983a 6b3012 f2a31c d4700a ffd035 0f3a42"],
+  [3, "fff3cf 12363f 12363f b9983a 6b3012 f2a31c d4700a ffd035 1b3550"],
+  [8, "fff3cf 12363f 12363f b9983a 6b3012 f2a31c d4700a ffd035 0f3a42"],
+  [31.5, "fff3cf 12363f 12363f b9983a 6b3012 f2a31c d4700a ffd035 0f2a30"],
+  [33.8, "fff4d2 5f93cf 0c1024 b9983a 6b3012 f2a31c d4700a ffd035 f4d98a"],
+  [49.5, "fff4d2 5f93cf 0c1024 b9983a 6b3012 f2a31c d4700a ffd035 f4d98a"],
+  [54.5, "fff3cf 12363f 12363f b9983a 6b3012 f2a31c d4700a ffd035 0f3a42"],
+  [66.5, "fff3cf 12363f 12363f b9983a 6b3012 f2a31c d4700a ffd035 0f3a42"],
   [69, "a83a0a 35140a 2a1006 ffcf4a b5501a ff9d1c c2410a fff3b4 2a1006"],
   [91, "a83a0a 35140a 2a1006 ffcf4a b5501a ff9d1c c2410a fff3b4 2a1006"],
   [94, "ffcf6a 8a2540 5c1734 fff0b8 ffc14d ff8b32 d63a34 ffb352 1c0f2e"],
