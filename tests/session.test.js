@@ -1,9 +1,9 @@
-import { plan, speed } from "../src/play.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { bars, prints, profile, printed, overlap, SEEDS, LEG, MARK } from "../src/session.js";
 import { GOLDEN, MINOR, TAU } from "../src/math.js";
-import { child, ranges, sample, LEVELS } from "../src/terrain.js";
+import { climb, peak, ranges } from "../src/terrain.js";
+import { LENGTH, STRIKES, film, layout, octave, printing, swell } from "../src/film.js";
 
 test("the move is 89 up, 34 back, 89 up, and 144 in all", () => {
   assert.equal(LEG.high - LEG.low, 89);
@@ -55,29 +55,51 @@ test("every trade is one seed, and time taken out leaves two crowds and a neck",
   assert.equal(printed(999), prints.length);
 });
 
-test("the mountain is the same stroke, six rounds deep", () => {
-  child.forEach((round, k) => assert.equal(round.length - 1, 2 * 3 ** k));
-  assert.equal(child.length, LEVELS + 1);
-  const [, a, b, top] = child[1];
-  assert.ok(Math.abs(a.y - 0.618) < 0.001 && Math.abs(b.y - 0.382) < 0.001 && top.y === 1);
-  for (const r of [...ranges, sample(child.at(-1))]) assert.ok(r.every(Number.isFinite));
+test("the camera backs out of the same shape three times", () => {
+  // The first push of the climb is the whole climb: .382 as long, .618 as high.
+  const half = climb.filter((p) => p.x <= 0.5 + 1e-9),
+    small = climb.filter((p) => p.x <= 0.5 * MINOR + 1e-9);
+  assert.equal(half.length, 3 ** 7 + 1);
+  assert.equal(small.length, 3 ** 6 + 1);
+  small.forEach((p, i) => {
+    assert.ok(Math.abs(p.x / MINOR - half[i * 3].x) < 1e-6);
+    assert.ok(Math.abs(p.y / (1 / 1.618033988749895) - half[i * 3].y) < 1e-6);
+  });
+  assert.deepEqual([80, 84, 90.6, 100].map((t) => Math.round(octave(t) * 1e6) / 1e6), [0, 0, 3, 3]);
+  for (const r of [...ranges, peak]) assert.ok(r.every(Number.isFinite));
 });
 
-test("the day plays through in about two minutes, with time to read each scene", () => {
-  const vh = 800,
-    high = [1.5, 2.3, 2, 1.9, 3, 2.1, 1.9, 3, 2.9, 1.8, 1],
-    words = [9, 45, 34, 38, 40, 40, 38, 44, 62, 26, 20];
-  let top = 0;
-  const scenes = high.map((h, i) => ({ top: (top += i ? high[i - 1] * vh : 0), high: h * vh, words: words[i] })),
-    route = plan(scenes, vh),
-    held = scenes.map(() => 0);
-  let y = 0,
-    seconds = 0;
-  for (; y < route.end - 0.5 && seconds < 300; seconds += 1 / 60) {
-    const i = scenes.findIndex((k) => y >= k.top && y < k.top + k.high - vh);
-    if (i >= 0) held[i] += 1 / 60;
-    y += speed(route, y) / 60;
-  }
-  assert.ok(seconds > 80 && seconds < 150, `${seconds.toFixed(0)} seconds`);
-  for (let i = 1; i < 10; i++) assert.ok(words[i] / held[i] < 4, `scene ${i}: ${(words[i] / held[i]).toFixed(1)} words a second`);
+test("the sea is as rough as the bars, and calmest just before it moves", () => {
+  assert.ok(swell(28.5) < 0.1);
+  assert.ok(swell(18) > swell(28.5) * 1.5);
+  assert.ok(swell(36) > 0.75);
+  assert.ok(swell(48) > 0.6);
+  assert.equal(swell(66), 0);
+});
+
+test("lightning marks the breakout and the second push", () => {
+  assert.equal(Math.round(printing(STRIKES[0])), MARK.drive);
+  assert.equal(Math.round(printing(STRIKES[1])), MARK.second);
+});
+
+test("the film never jumps, ends where it begins, and stays finite on any screen", () => {
+  const read = (t, L, dir) => {
+    const S = film(t, L, { dir, open: 0, breath: 0.5 });
+    return { sky: [S.sky.uTop, S.sky.uMid, S.sky.uLow].flat(), place: [S.flock[0], S.flock[1], S.camera.x, S.camera.y, S.line].map((v) => v / L.H), all: [S.flock, S.hills.flatMap((h) => [...h.layer, ...h.view]), S.sun.x, S.sun.y, S.sun.r, S.trades, S.plant, S.chop].flat() };
+  };
+  for (const [w, h] of [[1440, 900], [390, 844], [844, 390]])
+    for (const dir of [1, -1]) {
+      const L = layout(w, h);
+      let was = read(0, L, dir);
+      for (let t = 1 / 30; t < LENGTH; t += 1 / 30) {
+        const is = read(t, L, dir);
+        assert.ok(is.all.every(Number.isFinite), `at ${t}`);
+        is.sky.forEach((v, i) => assert.ok(Math.abs(v - was.sky[i]) < 0.03, `sky at ${t.toFixed(2)}`));
+        is.place.forEach((v, i) => assert.ok(Math.abs(v - was.place[i]) < 0.03, `place ${i} at ${t.toFixed(2)}`));
+        was = is;
+      }
+      const first = read(0, L, dir);
+      first.sky.forEach((v, i) => assert.ok(Math.abs(v - was.sky[i]) < 0.02));
+      first.place.slice(0, 2).forEach((v, i) => assert.ok(Math.abs(v - was.place[i]) < 0.02));
+    }
 });

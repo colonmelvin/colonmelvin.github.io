@@ -1,37 +1,48 @@
 # Between Sessions
 
-Colon Melvin’s personal site, published at [colonmelvin.com](https://colonmelvin.com). One trading day, told by a sunflower, in eleven scenes you can play or scroll through.
+A short film without words, published at [colonmelvin.com](https://colonmelvin.com). It plays itself, takes about 1:50 and loops. Each time round, the other side of the market has control.
 
-## The idea
+## What happens
 
-Nothing on the page is decoration. One head of 2,584 seeds plays every part.
+One crowd of 2,584 plays every part: stars, birds, trades, seeds.
 
-- **One turn.** Each seed sits 137.5° from the last. That angle is .382 of a full turn, the same ratio traders use to measure a pullback, so the retracement ladder bends into a circle and plants the flower.
-- **One move.** The session goes 89 ticks, back 34, then 89 more: 144 in all, every one a Fibonacci number. Redrawing that up, back, up stroke inside itself six times makes the mountains.
-- **One breath.** At night the seeds open into a guide for six breathing and grounding practices.
+| Seconds | On screen | For traders |
+| --- | --- | --- |
+| 0–7 | Stars come down as birds | |
+| 7–25 | Birds land as trades over a low swell | Balance: rotations, tails at both edges |
+| 25–33 | The water goes still, then one look outside | A coil, then a failed auction |
+| 33–37 | Lightning, high seas | Initiative: bars several times larger that stop overlapping |
+| 37–44 | A lull, and five lines of light | A pullback that holds .382 |
+| 44–50 | A second bolt | The second push, equal to the first |
+| 50–66 | Trades stack, tip over and become two hills | New balance, then a double-distribution profile |
+| 67–81 | A line bends into a circle and fills with seeds | .382 of a turn is 137.5°, the sunflower’s angle |
+| 81–92 | The camera backs away three times from the same shape | Every timeframe is the same climb |
+| 92–108 | The climb is a mountain at dusk, then night | |
+
+The sea is not decoration either: wave height follows the size of the last few bars, and the tide follows price.
 
 The session is drawn, not recorded. It copies the anatomy of real initiative days and contains no market data.
 
+## Controls
+
+They fade until you move. Pause, sound (off until asked for) and six breathing practices. Also: space to pause, arrows to step five seconds, scroll to wind the day by hand, and the pointer scatters the birds. `?t=60` opens at a given second and `?side=sell` gives sellers the first day.
+
 ## Local development
 
-Use Node 24 or later. `npm ci`, then `npm run dev`. For a production preview, `npm run build` and `npm run preview`.
-
-`npm run build && npm test` runs every check. The browser tests need `npx playwright install chromium` once.
+Use Node 24 or later. `npm ci`, then `npm run dev`. `npm run build && npm test` runs every check. The browser tests need `npx playwright install chromium` once.
 
 ## Where to edit
 
-- `index.html` and `src/style.css`: the words, layout and controls.
-- `src/story.js`: the timeline. One number, `s`, is the section plus how far through it; every colour, position and camera move is a track over `s`.
+- `src/film.js`: the timeline, in seconds. Every colour, position and camera move is a track over time.
 - `src/session.js`: the bars, the trades inside them and the profile.
-- `src/seeds.js`: where each seed is at any moment.
+- `src/crowd.js`: where each of the 2,584 is at any moment.
+- `src/stage.js`: the WebGL sky, ranges, water and crowd. `src/ink.js`: lightning, the lines of light, the circle and the climb.
 - `src/terrain.js`: the stroke that repeats into mountains.
-- `src/stage.js`: the WebGL sky, ranges and seeds. `src/ink.js`: the lines drawn over them.
-- `src/play.js`: “Play the day”, which scrolls at reading speed until you take over.
-- `src/practices.js` and `src/audio.js`: the six practices and the opt-in sound.
+- `src/practices.js` and `src/audio.js`: the practices and the sound.
 
 ## Accessibility
 
-The story is ordinary HTML and reads without WebGL. With reduced motion, each scene holds still and fades to the next, and the day never plays itself.
+A description of the film is on the page for screen readers. With reduced motion it becomes a slow set of stills. Without WebGL there is one picture, and the practices still work.
 
 ## Publishing
 

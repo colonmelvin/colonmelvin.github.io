@@ -5,6 +5,7 @@ export const PHI = (1 + Math.sqrt(5)) / 2;
 export const MAJOR = 1 / PHI;
 export const MINOR = 1 / (PHI * PHI);
 export const GOLDEN = TAU * MINOR;
+export const SEEDS_LOG = Math.log(2584);
 
 export const { sin, cos, exp, pow, abs, max, min, floor, round, sqrt, log, hypot } = Math;
 export const clamp = (v, a = 0, b = 1) => max(a, min(b, v));

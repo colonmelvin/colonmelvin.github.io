@@ -1,4 +1,4 @@
-import { round, abs, max, min, random } from "./math.js";
+import { round, abs, max, min, hash, random } from "./math.js";
 // One drawn session, in ticks from the middle of the morning range. It keeps the
 // anatomy of a real initiative day: a range that tightens, a failed look
 // outside it, bars that jump to several times their size and stop overlapping,
@@ -29,7 +29,7 @@ const closes = [
   115, 109, 104, 101, 106, 111, 114, 117, 112, 107, 103, 99, 104, 108, 112, 115, 111, 106, 103, 107,
   110, 113, 109, 106, 108, 111, 109, 107, 109, 108,
 ];
-const inPush = (i) => (i >= 53 && i <= 57) || (i >= 64 && i <= 69);
+export const inPush = (i) => (i >= 53 && i <= 57) || (i >= 64 && i <= 69);
 export const bars = closes.map((close, i) => {
   const open = i ? closes[i - 1] : 0;
   const r = random(i * 217 + 51);
@@ -64,7 +64,13 @@ bars.forEach((b, bar) => {
   for (let t = max(hi, lo + CELL) + CELL / 2; t < b.high; t += CELL) rows.push([t, 0]);
   if (!b.up) rows.reverse();
   b.first = prints.length;
-  for (const [tick, col] of rows) prints.push({ bar, tick, col, up: b.up });
+  // Who was in a hurry on each trade. Balance is an argument, a push is not, and
+  // sellers who hit the failed low find somebody there taking all of it.
+  const lean = inPush(bar) ? 1 : bar > 57 && bar < 64 ? 0.72 : 0.84;
+  for (const [tick, col] of rows) {
+    const taken = bar === 50 && tick < -15;
+    prints.push({ bar, tick, col, up: b.up, buy: taken || hash(prints.length * 7 + 3) < lean === b.up });
+  }
   b.last = prints.length;
 });
 

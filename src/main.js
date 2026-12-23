@@ -1,24 +1,20 @@
-import { GOLDEN, TAU, abs, clamp, exp, floor, max, min, mix, smooth, sqrt } from "./math.js";
+import { abs, clamp, exp, floor, min, mix, sqrt } from "./math.js";
 import { bars } from "./session.js";
-import { child, sample } from "./terrain.js";
 import { createStage } from "./stage.js";
-import { arrange, buffer } from "./seeds.js";
-import { REST, clock, layout, lightInk, scene } from "./story.js";
+import { arrange, buffer } from "./crowd.js";
+import { LENGTH, NIGHT, STILLS, STRIKES, film, layout, lightInk } from "./film.js";
 import { drawInk } from "./ink.js";
 import { initAudio } from "./audio.js";
-import { initPlay, plan } from "./play.js";
 import { initPractices } from "./practices.js";
 
-const $ = (s) => document.querySelector(s),
-  $$ = (s) => [...document.querySelectorAll(s)];
+const $ = (s) => document.querySelector(s);
 const root = document.documentElement,
-  still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const canvas = $("#stage"),
+  still = matchMedia("(prefers-reduced-motion: reduce)").matches,
+  canvas = $("#stage"),
   overlay = $("#ink"),
-  sceneBox = $("#scene"),
-  pen = overlay.getContext("2d");
-const sections = $$("main section"),
-  dial = $("#angle");
+  box = $("#scene"),
+  pen = overlay.getContext("2d"),
+  hold = $("#play");
 
 let stage = null;
 try {
@@ -28,190 +24,195 @@ try {
 }
 root.classList.toggle("live", Boolean(stage));
 
-let L = layout(innerWidth, innerHeight),
-  tops = [],
-  goal = 0, // where the scroll is
-  s = 0, // where the picture is
+// `?t=60` opens the film at that second, and `?side=sell` with sellers in control.
+const asked = new URLSearchParams(location.search);
+let L = null,
+  now = null,
+  t = still ? STILLS[0] : clamp(+asked.get("t") || 0, 0, LENGTH - 0.01),
+  dir = asked.get("side") === "sell" ? -1 : 1,
+  playing = true,
+  push = 0,
   time = 0,
   wind = 0,
   last = 0,
   raf = 0,
-  side = 1,
-  dir = 1,
   open = 0,
-  dawn = still ? 1 : 0, // the sun comes up once, when the page does
-  angle = GOLDEN,
+  held = 0,
+  pace = 0.016,
+  late = 0,
+  ease = 1,
   lastBar = -1,
-  outlined = -1,
   guide = { breath: 0.6, cycle: 0 };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0, force: 0, reach: 90 };
 
 const audio = initAudio(() => ({
-  paused: false,
+  paused: !playing,
   storm: now?.storm || 0,
   night: now?.night || 0,
+  // The market holds its breath before it moves.
+  hush: now && t > 26 && t < 33.3 ? 1 - now.storm : 0,
   sceneTime: time,
   inside: practices.inside,
   waiting: practices.waiting,
 }));
-let now = null;
-const practices = initPractices({ reduced: still, chime: audio.chime, changed: () => (audio.updateSound(), request()) });
+// The practices happen at night. The film waits where it was.
+let away = false;
+const practices = initPractices({
+  reduced: still,
+  chime: audio.chime,
+  changed() {
+    audio.updateSound();
+    if (practices && practices.inside !== away) cut(() => (away = practices.inside));
+    request();
+  },
+});
 
-let route = null;
-function measure() {
-  tops = sections.map((el) => [el.offsetTop, el.offsetHeight]);
-  const words = (el) => [...el.querySelectorAll("h1, h2, p:not([hidden])")].map((p) => p.textContent.trim()).join(" ").split(/\s+/).length;
-  route = plan(sections.map((el, i) => ({ top: tops[i][0], high: tops[i][1], words: words(el) })), innerHeight);
+function cut(change) {
+  box.classList.add("cut");
+  setTimeout(() => {
+    change();
+    box.classList.remove("cut");
+    request();
+  }, 300);
 }
 function resize() {
-  const W = sceneBox.clientWidth,
-    H = sceneBox.clientHeight;
-  // How far down the words reach, on the tallest section but the last.
-  const reach = max(...$$(".words").slice(1, 9).map((el) => el.lastElementChild.offsetTop + el.lastElementChild.offsetHeight));
-  L = layout(W, H, reach / innerHeight);
-  const D = min(2, devicePixelRatio || 1, sqrt(5.4e6 / (W * H)));
+  const W = box.clientWidth,
+    H = box.clientHeight,
+    D = min(2, devicePixelRatio || 1, sqrt(5.4e6 / (W * H))) * ease;
+  L = layout(W, H);
   stage?.resize(W, H, D);
   overlay.width = Math.round(W * D);
   overlay.height = Math.round(H * D);
   pen.setTransform(D, 0, 0, D, 0, 0);
   pointer.reach = L.tall ? 64 : 104;
-  measure();
-  scrolled();
-}
-function scrolled() {
-  const y = scrollY,
-    vh = innerHeight;
-  let k = 0;
-  while (k < tops.length - 1 && y >= tops[k + 1][0]) k++;
-  goal = k + clamp((y - tops[k][0]) / tops[k][1]);
-  root.classList.toggle("midday", y > vh * 0.3 && y < route.end - 2);
-  sections.forEach((el, i) => {
-    // Words fade up as they arrive and away as they leave.
-    const [top, high] = tops[i],
-      wait = el.id === "bend" ? 2 : 1.35, // let the seeds land before these
-      come = i ? smooth((y + vh - top) / vh / 0.4 - wait) : 1,
-      go = i === sections.length - 1 ? 1 : 1 - smooth((y + vh - top - high) / vh / 0.3);
-    el.firstElementChild.style.setProperty("--seen", min(come, go).toFixed(3));
-  });
-  if (still) {
-    const hold = REST[floor(min(goal + 0.4, 10))];
-    if (hold !== s && !sceneBox.classList.contains("cut")) {
-      sceneBox.classList.add("cut");
-      setTimeout(() => {
-        s = REST[floor(min(goal + 0.4, 10))];
-        sceneBox.classList.remove("cut");
-        request();
-      }, 180);
-    }
-  } else if (abs(goal - s) > 1.6 && !sceneBox.classList.contains("cut")) {
-    // A jump, from a link or the scrollbar: cut to it.
-    sceneBox.classList.add("cut");
-    setTimeout(() => {
-      s = goal;
-      sceneBox.classList.remove("cut");
-      request();
-    }, 240);
-  }
   request();
 }
 
-function paint(dt) {
-  const turning = goal > 0.5 && goal < 1.9;
-  const want = turning ? turn : GOLDEN;
-  angle = still || abs(want - angle) < 1e-7 ? want : mix(angle, want, 1 - exp(-dt * 7));
-  now = scene(s, L, { dir, angle, open, breath: guide.breath, dawn: 1 - (1 - dawn) ** 4 });
-  const { sky, air, hills, sun } = now;
-  wind += dt * (0.004 + 0.075 * now.storm);
-  if (stage) {
-    // The drawn mountain: rewrite its outline while rounds are being added.
-    const rounds = s > 7.5 && s < 9 ? now.rounds : 6;
-    if (rounds !== outlined) {
-      const l = min(floor(rounds), child.length - 2),
-        a = sample(child[l]),
-        b = sample(child[l + 1]),
-        f = smooth(rounds - l);
-      for (let i = 0; i < a.length; i++) a[i] = mix(a[i], b[i], f);
-      stage.outline(a);
-      outlined = rounds;
-    }
-    const made = arrange(now, L, time, pointer, still);
-    const jolt = still ? 0 : now.storm ** 3 * 2.4;
-    stage.draw({
-      sky: { ...sky, uTime: time, uWind: wind, uSun: [mix(sun.x, L.ring.x, open), mix(sun.y, L.ring.y, open), max(sun.r, 1)] },
-      hills: { uLayer: hills.flatMap((h) => h.layer), uView: hills.flatMap((h) => h.view), uFar: air.far, uNear: air.near, uMist: air.mist, uHaze: now.haze, uWind: wind, uShade: now.shade },
-      seeds: buffer,
-      behind: made.behind,
-      count: made.count,
-      shift: [Math.sin(time * 37) * jolt, Math.cos(time * 43) * jolt],
-    });
+function paint() {
+  const at = away ? NIGHT : t;
+  now = film(at, L, { dir, open, breath: guide.breath });
+  if (!stage) return;
+  const { sky, air, hills, sun, sea } = now,
+    lamp = [sun.x, sun.y, sun.r];
+  const made = arrange(now, L, time, pointer, still),
+    jolt = still ? 0 : (now.flash * 5 + now.storm ** 3 * now.chop * 1.6) * (L.tall ? 0.6 : 1);
+  const land = { uLayer: hills.flatMap((h) => h.layer), uView: hills.flatMap((h) => h.view), uFar: air.far, uNear: air.near };
+  stage.draw({
+    sky: { ...sky, uTime: time, uWind: wind, uSun: lamp },
+    hills: { ...land, uMist: air.mist, uHaze: now.haze, uWind: wind },
+    sea: { ...land, ...sea, uTime: time, uWind: wind, uSun: lamp, uSunCol: sky.uSunCol },
+    seeds: buffer,
+    behind: made.behind,
+    count: made.count,
+    shift: [Math.sin(time * 37) * jolt, Math.cos(time * 43) * jolt],
+    mirror: [now.line, now.mirror],
+    time,
+  });
+  drawInk(pen, now, L, { cycle: guide.cycle });
+  root.classList.toggle("bright", !lightInk(at));
+  root.dataset.second = String(floor(t));
+  root.dataset.side = dir > 0 ? "buy" : "sell";
+  if (playing && !away && !still) {
+    const bar = floor(now.at);
+    if (bar > lastBar && bar - lastBar < 4 && bar < bars.length) audio.note(bars[bar].close * dir, now.storm);
+    lastBar = bar;
   }
-  const light = stage && lightInk(s);
-  const ink = light ? "#fff2cb" : stage && now.flat > 0.4 ? "#2a1006" : "#08282b";
-  drawInk(pen, now, L, { ink, faint: "#fff2cb", cycle: guide.cycle, ring: open });
-  if (root.style.getPropertyValue("--ink") !== ink) root.style.setProperty("--ink", ink);
-  const t = clock(s);
-  if ($("#clock").textContent !== t) $("#clock").textContent = t;
-  const strokes = String(2 * 3 ** min(6, Math.round(now.rounds)));
-  if ($("#strokes").textContent !== strokes) $("#strokes").textContent = strokes;
-
-  const bar = floor(now.at);
-  if (bar > lastBar && bar - lastBar < 4 && s > 1.7 && s < 5.2) audio.note(bars[min(bar, bars.length - 1)].close * dir, now.storm);
-  lastBar = bar;
 }
 
 function request() {
   if (!raf) raf = requestAnimationFrame(frame);
 }
-function frame(t) {
+function frame(stamp) {
   raf = 0;
   if (document.hidden) {
     last = 0;
     return;
   }
-  const dt = last ? min(0.1, (t - last) / 1000) : 0.016;
-  last = t;
-  const toward = (a, b, rate) => (still || abs(a - b) < 0.0004 ? b : mix(a, b, 1 - exp(-dt * rate)));
-  if (!still) {
-    time += dt;
-    dawn = goal > 0.6 ? 1 : min(1, dawn + dt / 2.6);
-    s = toward(s, goal, 7.5);
+  const dt = last ? min(0.5, (stamp - last) / 1000) : 0.016;
+  last = stamp;
+  // A slow machine gets a softer picture, not a slower film.
+  pace = mix(pace, dt, 0.06);
+  if (pace > 0.027 && ease > 0.4 && ++late > 24) {
+    ease *= 0.75;
+    late = 0;
+    pace = 0.016;
+    resize();
   }
-  dir = toward(dir, side, 5.5);
-  open = toward(open, practices.inside ? 1 : 0, 3.2);
+  const before = t;
+  if (still) {
+    held += playing && !away ? dt : 0;
+    if (held > 7) advance(1);
+  } else {
+    if (!away) {
+      time += playing || abs(push) > 0.01 ? dt : 0;
+      const nudge = push * (1 - exp(-dt * 7));
+      push -= nudge;
+      t += (playing ? dt : 0) + nudge;
+      // A new day, and the other side has it.
+      if (t >= LENGTH || t < 0) {
+        t = (t + LENGTH) % LENGTH;
+        dir = -dir;
+        lastBar = -1;
+      }
+      if (playing) for (const s of STRIKES) if (before < s && t >= s && t - before < 0.6) audio.thunder(s === STRIKES[0] ? 1 : 0.8);
+    } else time += dt;
+    wind += (playing || away ? dt : 0) * (0.004 + 0.075 * (now?.storm || 0));
+  }
+  const want = away && practices.guiding ? 1 : 0;
+  open = still || abs(open - want) < 0.0004 ? want : mix(open, want, 1 - exp(-dt * 3.2));
   pointer.x = mix(pointer.x, pointer.tx, 1 - exp(-dt * 14));
   pointer.y = mix(pointer.y, pointer.ty, 1 - exp(-dt * 14));
   pointer.force *= exp(-dt * 1.9);
   guide = practices.tick(dt);
-  paint(dt);
+  paint();
   audio.soundStep();
-  if (!still || practices.running) request();
+  if (playing || away || pointer.force > 0.01 || abs(push) > 0.01) request();
   else last = 0;
 }
-
-// The turn. At the golden angle the head closes up; a tenth of a degree
-// either way and it opens into arms.
-let turn = GOLDEN;
-dial.oninput = () => {
-  const degrees = +dial.value,
-    home = abs(degrees - 137.51) < 0.006;
-  turn = home ? GOLDEN : (degrees / 360) * TAU;
-  $("#turn").textContent = degrees.toFixed(2) + "°";
-  $("#verdict").textContent = home ? "No gaps anywhere." : abs(degrees - 137.51) < 0.05 ? "Already coming apart at the rim." : "It falls into arms, with bare ground between.";
+function advance(by) {
+  held = 0;
+  const k = STILLS.reduce((best, s, i) => (abs(s - t) < abs(STILLS[best] - t) ? i : best), 0);
+  cut(() => (t = STILLS[(k + by + STILLS.length) % STILLS.length]));
+}
+const seek = (seconds) => {
+  if (still) return advance(Math.sign(seconds));
+  push += seconds;
   request();
 };
-for (const r of $$("[name=side]"))
-  r.onchange = () => {
-    side = r.value === "sell" ? -1 : 1;
-    root.dataset.run = r.value;
-    for (const el of $$("[data-side]")) el.hidden = el.dataset.side !== r.value;
-    request();
-  };
 
-addEventListener("scroll", scrolled, { passive: true });
+function setPlaying(on) {
+  playing = on;
+  hold.setAttribute("aria-label", on ? "Pause" : "Play");
+  root.classList.toggle("paused", !on);
+  audio.updateSound();
+  request();
+}
+hold.onclick = () => setPlaying(!playing);
+
+// Controls step back while nobody is reaching for them.
+let resting = 0;
+function wake() {
+  root.classList.remove("resting");
+  clearTimeout(resting);
+  resting = setTimeout(() => root.classList.add("resting"), 3600);
+}
+addEventListener("keydown", (e) => {
+  wake();
+  if (practices.inside || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === " " && !e.target.closest("button")) {
+    e.preventDefault();
+    setPlaying(!playing);
+  } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") seek(e.key === "ArrowRight" ? 5 : -5);
+});
+addEventListener("focusin", wake);
+addEventListener("pointerdown", wake);
+// Scrolling turns the day by hand.
+addEventListener("wheel", (e) => practices.inside || still || seek(clamp(e.deltaY, -120, 120) * 0.011), { passive: true });
 addEventListener(
   "pointermove",
   (e) => {
-    if (still || e.pointerType === "touch") return;
+    wake();
+    if (still) return;
     const d = Math.hypot(e.clientX - pointer.tx, e.clientY - pointer.ty);
     if (pointer.force < 0.02) {
       pointer.x = e.clientX;
@@ -231,33 +232,11 @@ document.addEventListener("visibilitychange", () => {
 canvas.addEventListener("webglcontextlost", () => {
   stage = null;
   root.classList.remove("live");
-  request();
 });
 let timer = 0;
 addEventListener("resize", () => {
   clearTimeout(timer);
   timer = setTimeout(resize, 90);
 });
-document.fonts.ready.then(resize);
-
-// The day plays itself, unless the reader has asked for less motion.
-if (stage && !still) {
-  root.classList.add("plays");
-  $(".begin").textContent = "Play the day";
-  const button = $(".play"),
-    day = initPlay(
-      () => route,
-      (on) => (button.textContent = on ? "Pause" : "Play"),
-    );
-  button.onclick = day.toggle;
-  for (const a of $$(".begin, .next"))
-    a.onclick = (e) => {
-      e.preventDefault();
-      day.start();
-    };
-}
-
 resize();
-if (still) s = REST[floor(min(goal + 0.4, 10))];
-else s = goal;
-request();
+wake();

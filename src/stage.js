@@ -1,18 +1,18 @@
-import { COLUMNS, ranges } from "./terrain.js";
+import { COLUMNS, peak, ranges } from "./terrain.js";
 import { fbmTile } from "./tile.js";
-// Three passes: the sky, the ranges, and every seed as one instanced quad.
-// Seeds are uploaded back to front in two groups so the sun can set behind
-// the mountains while the session plays in front of them.
+// Four passes: the sky, the ranges, the water, and the crowd as instanced quads.
+// The crowd is uploaded back to front in two groups, so stars sit behind the
+// mountains while the session plays in front and is mirrored in calm water.
 export const STRIDE = 16;
-// Third from the back: the mountain the story draws stroke by stroke.
-export const DRAWN = 2;
+// Third from the back: the mountain the camera backs out of.
+const DRAWN = 2;
 
 const quad = `#version 300 es
 in vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
 
 const skyFrag = `#version 300 es
 precision highp float;
-uniform vec2 uRes; uniform float uDpr, uHorizon, uStorm, uNight, uFlat, uTime, uWind, uGlow;
+uniform vec2 uRes; uniform float uDpr, uHorizon, uStorm, uNight, uFlat, uTime, uWind, uGlow, uFlash, uDisc;
 uniform vec3 uTop, uMid, uLow, uCloud, uSunCol, uSun;
 uniform sampler2D uNoise;
 out vec4 o;
@@ -28,6 +28,9 @@ void main(){
   // Light around the sun. No rays.
   float d = length(p - uSun.xy) / uSun.z;
   c = mix(c, uSunCol, uGlow * free * (.62 * exp(-d * .9) + .2 * exp(-d * .28)));
+  vec3 face = mix(uSunCol, vec3(1., .99, .93), .55);
+  face *= 1. - uNight * .16 * smoothstep(.42, .62, n((p - uSun.xy) / uSun.z * .11 + .4));
+  c = mix(c, face, uDisc * smoothstep(1., 1. - 2.5 / uSun.z, d));
   // Calm air lies in long flat bands. The same air folds over itself in a storm.
   vec2 w = vec2(uWind, 0.);
   float fold = n(q * vec2(.34, .6) + w * .5 + 3.1) - .5;
@@ -40,6 +43,7 @@ void main(){
   float lit = smoothstep(.5, .66, m) - smoothstep(.64, .84, m);
   c = mix(c, uCloud, dark * uStorm * .92 * smoothstep(1.12, .25, t) * free);
   c += uSunCol * lit * uStorm * .11 * free * smoothstep(0., .8, t);
+  c += uFlash * vec3(.34, .38, .5) * (.25 + .9 * lit + .5 * (1. - dark)) * smoothstep(1.1, .1, t);
   // Rain, on a slant, only while price is running.
   vec2 r = vec2(p.x + p.y * .22, p.y);
   float k = floor(r.x / 5.);
@@ -54,7 +58,7 @@ void main(){
 
 const rangeFrag = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform vec2 uRes; uniform float uDpr, uWind, uHaze, uShade;
+uniform vec2 uRes; uniform float uDpr, uWind, uHaze;
 uniform vec4 uLayer[6];
 uniform vec4 uView[6];
 uniform vec3 uFar, uNear, uMist;
@@ -95,8 +99,6 @@ void main(){
     float drift = texture(uNoise, vec2(p.x / uRes.x * .5 + uWind * (.6 + V.z) + float(k) * .37, p.y / uRes.y * 1.4 + float(k) * .21)).r;
     float mist = smoothstep(.05, 1., below) * (1. - V.z) * uHaze * (.35 + 1.1 * drift);
     col = mix(col, uMist, clamp(mist, 0., .88));
-    vec2 at = p / uRes;
-    col *= 1. - uShade * .42 * smoothstep(.5, .74, at.y) * smoothstep(1.05, .35, at.x);
     float a = inside * L.w;
     acc = vec4(col * a, a) + acc * (1. - a);
   }
@@ -105,10 +107,82 @@ void main(){
   o = acc;
 }`;
 
+const seaFrag = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform vec2 uRes; uniform float uDpr, uTime, uWind, uSea, uSwell, uFade, uDisc;
+uniform vec3 uDeep, uShallow, uFoam, uSunCol, uSun, uFar, uNear;
+uniform vec4 uLayer[6];
+uniform vec4 uView[6];
+uniform sampler2D uHeights, uNoise;
+out vec4 o;
+float n(vec2 p){ return texture(uNoise, p).r; }
+float h1(float p){ return fract(sin(p * 91.3458) * 47453.5453); }
+float height(float u, int k){
+  float x = clamp(u, 0., 1.) * ${COLUMNS - 1}.;
+  int i = int(floor(x));
+  return mix(texelFetch(uHeights, ivec2(i, k), 0).r, texelFetch(uHeights, ivec2(min(i + 1, ${COLUMNS - 1}), k), 0).r, fract(x));
+}
+void main(){
+  vec2 p = gl_FragCoord.xy / uDpr; p.y = uRes.y - p.y;
+  if (uFade < .004 || p.y < uSea - uSwell * uRes.y * .3 - 3.) { o = vec4(0.); return; }
+  vec4 acc = vec4(0.);
+  float z = clamp((p.y - uSea) / (uRes.y - uSea), 0., 1.);
+  if (p.y > uSea - 1.) {
+    // Still water: long ripples that open up toward the viewer.
+    float far = 1. / (z + .07);
+    vec2 q = vec2((p.x / uRes.x - .5) * far * .16 * uRes.x / uRes.y, far * .62);
+    float rip = n(q + vec2(uWind * .8, uTime * .012)) * .6 + n(q * 2.7 + vec2(-uWind, uTime * .021)) * .4;
+    vec3 c = mix(uShallow, uDeep, smoothstep(-.05, .82, z + (rip - .5) * .55));
+    float my = uSea - (p.y - uSea) * 1.55 - (rip - .5) * 90. * z, still = 1. - clamp(uSwell * 2.2, 0., 1.);
+    for (int k = 0; k < 4; k++) {
+      vec4 L = uLayer[k], V = uView[k];
+      if (L.w < .004) continue;
+      float u = ((p.x + (rip - .5) * 16. * z) / uRes.x - .5) * V.x + .5 + V.y;
+      float crest = L.x - L.y * height(u, k) - L.z * .5;
+      c = mix(c, mix(mix(uFar, uNear, V.z), uDeep, .3), smoothstep(-2., 2., my - crest) * L.w * (.75 - .55 * z) * mix(.35, 1., still));
+    }
+    float lane = (p.x - uSun.x) / (uSun.z * (.55 + 2.4 * z));
+    float spark = smoothstep(.5 + .1 * abs(lane), .6 + .1 * abs(lane), rip);
+    c = mix(c, uSunCol, exp(-lane * lane) * (.12 + .88 * spark) * uDisc * .8);
+    c = mix(c, uShallow, smoothstep(.57, .66, rip) * .26 * (1. - z * .4));
+    float a = smoothstep(-.6, .6, p.y - uSea);
+    acc = vec4(c * a, a);
+  }
+  // Then it stands up: ranks of waves with torn crests.
+  float up = smoothstep(.14, .42, uSwell);
+  if (up > 0.) for (int k = 0; k < 5; k++) {
+    float f = float(k) / 4.;
+    float base = mix(uSea + 3., uRes.y * 1.04, pow(f, 1.2));
+    float amp = uSwell * min(uRes.y, uRes.x * 1.25) * mix(.05, .27, f), lam = min(uRes.y, uRes.x * 1.15) * mix(.2, .78, f);
+    float x = p.x + uTime * lam * mix(.2, .3, f) + f * 977.;
+    float th = x / lam * 6.2832 + (n(vec2(x / lam * .09, f * .37 + uTime * .006)) - .5) * 7.;
+    // Crests pinch and lean the way the wind is going.
+    float cusp = pow(1. - abs(sin(th * .5 + .34 * uSwell * cos(th))), 1.55);
+    float wave = mix(.5 + .5 * cos(th), cusp, smoothstep(.15, .7, uSwell));
+    float set = .3 + 1.25 * n(vec2(x / lam * .19 + .4, .71 - f * .23));
+    float crest = base - amp * wave * set - uSwell * 5. * (n(vec2(x / lam * 1.7, f)) - .5);
+    float below = p.y - crest, d = below / (amp + 2.);
+    float a = smoothstep(-.7, .7, below) * up;
+    if (a <= 0.) continue;
+    float grain = n(vec2(x / lam * .9, below / lam * 1.6 + f * .6));
+    vec3 c = mix(mix(uShallow, uDeep, .42 + .3 * f), uDeep * (1. - .3 * f), smoothstep(0., 1.05, d + (grain - .5) * .5));
+    // Foam breaks into smaller fingers of itself on the way down.
+    float reach = (.05 + .62 * pow(n(vec2(x / lam * 1.3, .2 + f)), 1.6) + .3 * pow(n(vec2(x / lam * 5.1, .6 + f)), 2.)) * smoothstep(.3, .95, wave) * smoothstep(.12, .75, uSwell);
+    float foam = smoothstep(reach, reach * .55, d) * step(.004, reach);
+    foam = max(foam, smoothstep(2.6, .6, below) * .55);
+    float vein = smoothstep(.045, .0, abs(n(vec2(x / lam * .8 + d * .2, d * .33 + f)) - .52)) * smoothstep(1.1, .2, d) * uSwell * .32;
+    c = mix(c, uFoam, clamp(foam * (.55 + .4 * f) + vein, 0., 1.));
+    acc = vec4(c * a, a) + acc * (1. - a);
+  }
+  float g = h1(dot(floor(gl_FragCoord.xy), vec2(.0137, .7311))) - .5;
+  acc.rgb *= 1. + g * .04;
+  o = acc * uFade;
+}`;
+
 const seedVert = `#version 300 es
 in vec2 a;
 in vec4 i0; in vec4 i1; in vec4 i2; in vec4 i3;
-uniform vec2 uRes, uShift; uniform float uDpr;
+uniform vec2 uRes, uShift, uMirror; uniform float uDpr, uTime;
 out vec2 v; flat out vec4 col, edge; flat out vec4 shape;
 void main(){
   // i0 = x, y, half length, half width. i1 = angle, kind, alpha, sheen.
@@ -116,8 +190,15 @@ void main(){
   vec2 q = a * pad; v = q / max(i0.zw, vec2(.01));
   float c = cos(i1.x), s = sin(i1.x);
   vec2 p = i0.xy + uShift + vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+  float seen = 1.;
+  if (uMirror.y > 0.) {
+    // In calm water: upside down, shortened, and never quite still.
+    float deep = max(0., uMirror.x - p.y) * .52;
+    seen = uMirror.y * step(p.y, uMirror.x + 1.) * smoothstep(uRes.y - uMirror.x, 0., deep);
+    p = vec2(p.x + sin(deep * .16 + uTime * 1.7) * (1. + deep * .02), uMirror.x + deep);
+  }
   gl_Position = vec4(p.x / uRes.x * 2. - 1., 1. - p.y / uRes.y * 2., 0., 1.);
-  col = i2; edge = i3; shape = vec4(i1.y, i1.z, i1.w, i0.w * uDpr);
+  col = i2; edge = i3; shape = vec4(i1.y, i1.z * seen, i1.w, i0.w * uDpr);
 }`;
 
 const seedFrag = `#version 300 es
@@ -157,6 +238,13 @@ void main(){
     float core = smoothstep(.24, .1, d);
     a = core + exp(-d * d * 5.) * .42 * smoothstep(1., .6, d);
     c = mix(col.rgb, vec3(1., .98, .88), core);
+  } else if (kind > 3.5) {
+    // A bird: two wings on one beat, seen from the side it is turning to.
+    float w = abs(y), beat = shape.z;
+    float back = x + .16 - beat * (w - w * w * .35) * 1.15;
+    float thick = mix(.42, .06, pow(w, .7));
+    a = smoothstep(thick + aa, thick - aa, abs(back)) * step(w, 1.);
+    a = max(a, smoothstep(1. + aa * 2., 1. - aa * 2., length(vec2((x - .08) / .62, y / .17))));
   } else {
     float d = length(v);
     a = smoothstep(1., 1. - 2. * aa, d);
@@ -190,6 +278,7 @@ export function createStage(canvas) {
   }
   const sky = program(quad, skyFrag),
     hills = program(quad, rangeFrag),
+    water = program(quad, seaFrag),
     seeds = program(seedVert, seedFrag);
 
   const corners = gl.createBuffer();
@@ -215,8 +304,7 @@ export function createStage(canvas) {
   }
   pointers(0);
 
-  // Texture 0: tiling noise. Texture 1: heights, one row for each range, with
-  // the third row rewritten as the drawn mountain gains detail.
+  // Texture 0: tiling noise. Texture 1: heights, one row for each range.
   const noise = fbmTile(256);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -227,6 +315,7 @@ export function createStage(canvas) {
   const rows = 6,
     data = new Float32Array(COLUMNS * rows);
   ranges.forEach((r, k) => data.set(r, (k < DRAWN ? k : k + 1) * COLUMNS));
+  data.set(peak, DRAWN * COLUMNS);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, COLUMNS, rows, 0, gl.RED, gl.FLOAT, data);
@@ -257,12 +346,7 @@ export function createStage(canvas) {
       canvas.height = Math.round(h * d);
       gl.viewport(0, 0, canvas.width, canvas.height);
     },
-    // Replace the drawn mountain's outline.
-    outline(heights) {
-      gl.activeTexture(gl.TEXTURE1);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, DRAWN, COLUMNS, 1, gl.RED, gl.FLOAT, heights);
-    },
-    draw({ sky: S, hills: R, seeds: buf, behind, count, shift }) {
+    draw({ sky: S, hills: R, sea, seeds: buf, behind, count, shift, mirror, time }) {
       const flat = (prog, u) => {
         gl.useProgram(prog.p);
         gl.bindVertexArray(flatVao);
@@ -273,7 +357,7 @@ export function createStage(canvas) {
         for (const k in u) set(prog.at, k, u[k]);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       };
-      const group = (first, n) => {
+      const group = (first, n, reflect = [0, 0]) => {
         if (n < 1) return;
         gl.useProgram(seeds.p);
         gl.bindVertexArray(seedVao);
@@ -281,6 +365,8 @@ export function createStage(canvas) {
         pointers(first);
         set(seeds.at, "uRes", [W, H]);
         set(seeds.at, "uShift", shift);
+        set(seeds.at, "uMirror", reflect);
+        set(seeds.at, "uTime", time);
         set(seeds.at, "uDpr", canvas.width / W);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
       };
@@ -293,6 +379,8 @@ export function createStage(canvas) {
       flat(sky, S);
       group(0, behind);
       flat(hills, R);
+      flat(water, sea);
+      if (mirror[1] > 0.01) group(behind, count - behind, mirror);
       group(behind, count - behind);
     },
     lost: () => gl.isContextLost(),

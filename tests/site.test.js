@@ -12,7 +12,7 @@ after(async () => {
   await server?.close();
 });
 
-async function visit(t, options, prepare) {
+async function visit(t, options, prepare, query = "") {
   const context = await browser.newContext(options),
     p = await context.newPage(),
     errors = [],
@@ -28,17 +28,10 @@ async function visit(t, options, prepare) {
   });
   p.setDefaultTimeout(9000);
   if (prepare) await p.addInitScript(prepare);
-  await p.goto(server.resolvedUrls.local[0]);
+  await p.goto(server.resolvedUrls.local[0] + query);
   await p.evaluate(() => document.fonts.ready);
   return { p, audio };
 }
-const go = (p, id, part = 0) =>
-  p.evaluate(([id, part]) => {
-    const e = document.getElementById(id);
-    scrollTo(0, e.offsetTop + part * e.offsetHeight);
-  }, [id, part]);
-const ink = (p, colour) => p.waitForFunction((c) => document.documentElement.style.getPropertyValue("--ink") === c, colour);
-
 const noWebGL = () => {
   const get = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
@@ -46,66 +39,49 @@ const noWebGL = () => {
   };
 };
 const desktop = { viewport: { width: 1280, height: 800 } };
+const second = (p) => p.evaluate(() => +document.documentElement.dataset.second);
+const reaches = (p, t) => p.waitForFunction((t) => +document.documentElement.dataset.second >= t, t);
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
 test("page", { concurrency: true }, async (t) => {
   await Promise.all([
-    t.test("the day runs from morning to storm to night, and both sides can win", async (t) => {
+    t.test("plays by itself, without words, a name or a scrollbar", async (t) => {
       const { p, audio } = await visit(t, desktop);
-      assert.equal(await p.locator("main section h1, main section h2").count(), 11);
+      await reaches(p, 2);
       assert.equal(await p.locator("html.live").count(), 1);
-      await go(p, "initiative", 0.3);
-      await ink(p, "#fff2cb");
-      await p.getByText("Sellers", { exact: true }).click();
-      await p.getByText("Sellers hit every bid").waitFor();
-      assert.equal(await p.getByText("Buyers take every offer").isVisible(), false);
-      await go(p, "measure", 0.2);
-      await ink(p, "#2a1006");
-      await p.getByText("Down 89 ticks").waitFor();
-      await go(p, "again", 0.6);
-      await p.locator("#strokes").filter({ hasText: "1458" }).waitFor();
+      // Whatever is on the page to read is for screen readers only.
+      const words = await p.evaluate(() =>
+        [...document.querySelectorAll("body *")].filter((e) => e.checkVisibility() && !e.closest(".unseen") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => e.textContent.trim()),
+      );
+      assert.deepEqual(words, []);
+      assert.doesNotMatch(await p.content(), /Colon Melvin/i);
+      assert.equal(await p.evaluate(() => document.documentElement.scrollHeight > innerHeight), false);
       assert.equal(audio.length, 0);
     }),
-    t.test("the day plays itself, and hands over when you scroll", async (t) => {
-      const { p } = await visit(t, desktop);
-      const y = () => p.evaluate(() => scrollY),
-        past = (id) => p.waitForFunction((id) => scrollY > document.getElementById(id).offsetTop, id);
-      await p.getByRole("link", { name: "Play the day" }).click();
-      await past("rule");
-      await p.getByRole("button", { name: "Pause" }).waitFor();
-      await p.mouse.move(900, 500);
-      await p.mouse.wheel(0, 40);
-      const play = p.getByRole("button", { name: "Play", exact: true });
-      await play.waitFor();
-      await p.waitForTimeout(400);
-      const rest = await y();
-      await p.waitForTimeout(500);
-      assert.equal(await y(), rest);
-      // The dial is where a visitor can think the page is over. It has its own way on.
-      await go(p, "rule", 0.52);
-      await p.getByRole("link", { name: "Open the market" }).click();
-      await past("balance");
-      // Choosing a side does not interrupt; the header button does.
-      await p.keyboard.press("Escape");
-      await go(p, "initiative", 0.2);
-      await play.click();
-      await p.getByText("Sellers", { exact: true }).click();
+    t.test("when the day ends another begins, with the other side in control", async (t) => {
+      const { p } = await visit(t, desktop, null, "?t=107");
+      await p.waitForFunction(() => document.documentElement.dataset.side === "sell" && +document.documentElement.dataset.second < 5);
+    }),
+    t.test("can be paused, stepped and wound by hand", async (t) => {
+      const { p } = await visit(t, desktop, null, "?t=40");
       await p.getByRole("button", { name: "Pause" }).click();
-      await play.waitFor();
+      const at = await second(p);
+      await p.waitForTimeout(1300);
+      assert.equal(await second(p), at);
+      await p.mouse.move(600, 400);
+      for (let i = 0; i < 6; i++) await p.mouse.wheel(0, 120);
+      await reaches(p, at + 5);
+      await p.keyboard.press("ArrowLeft");
+      await p.keyboard.press("ArrowLeft");
+      await p.waitForFunction((at) => +document.documentElement.dataset.second <= at + 1, at);
+      await p.evaluate(() => document.activeElement.blur());
+      await p.keyboard.press("Space");
+      await p.getByRole("button", { name: "Pause" }).waitFor();
     }),
-    t.test("the dial leaves the golden angle and comes home", async (t) => {
-      const { p } = await visit(t, desktop);
-      await go(p, "rule", 0.2);
-      await p.locator("#angle").focus();
-      for (let i = 0; i < 6; i++) await p.keyboard.press("ArrowLeft");
-      await p.locator("#turn").filter({ hasText: "137.45°" }).waitFor();
-      await p.locator("#verdict").filter({ hasText: "falls into arms" }).waitFor();
-      for (let i = 0; i < 6; i++) await p.keyboard.press("ArrowRight");
-      await p.locator("#verdict").filter({ hasText: "No gaps" }).waitFor();
-    }),
-    t.test("breathing: sound is opt-in, pause holds, Escape returns to the button", async (t) => {
-      const { p, audio } = await visit(t, desktop);
-      await p.getByRole("link", { name: "Breathe" }).click();
-      const start = p.getByRole("button", { name: "Guided sigh" });
-      await start.click();
+    t.test("breathing: sound is opt-in, pause holds, Escape steps back out", async (t) => {
+      const { p, audio } = await visit(t, desktop, null, "?t=20");
+      await p.getByRole("button", { name: "Breathing practices" }).click();
+      await p.getByRole("button", { name: "Guided sigh" }).click();
       await p.getByRole("heading", { name: "Inhale" }).waitFor();
       await p.click("#hold");
       await p.getByRole("heading", { name: "Paused" }).waitFor();
@@ -115,13 +91,17 @@ test("page", { concurrency: true }, async (t) => {
       await p.click("#practice .sound");
       await p.locator("#practice .sound").filter({ hasText: "Sound on" }).waitFor();
       await p.keyboard.press("Escape");
+      await p.getByRole("button", { name: "Box breathing" }).waitFor();
+      await p.keyboard.press("Escape");
       await p.locator("#practice").waitFor({ state: "hidden" });
-      assert.equal(await p.evaluate(() => document.activeElement.dataset.start), "sigh");
+      assert.equal(await p.evaluate(() => document.activeElement.id), "breathe");
+      // The film waited where it was.
+      assert.ok((await second(p)) < 24);
       await p.waitForFunction(() => performance.getEntriesByType("resource").filter((r) => r.name.endsWith(".mp3")).length === 3);
     }),
     t.test("all six practices run on a phone, with reduced motion", async (t) => {
-      const { p } = await visit(t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: "reduce" });
-      await go(p, "night");
+      const { p } = await visit(t, { ...phone, reducedMotion: "reduce" });
+      await p.tap("#breathe");
       for (const id of ["box", "body"]) {
         await p.tap(`[data-start=${id}]`);
         await p.locator("#cue").filter({ hasText: /\w/ }).waitFor();
@@ -140,34 +120,32 @@ test("page", { concurrency: true }, async (t) => {
       await p.tap("[data-start=sigh]");
       await p.getByRole("heading", { name: "Inhale" }).waitFor();
     }),
-    t.test("the story still reads without WebGL", async (t) => {
+    t.test("reduced motion holds each picture still and changes it slowly", async (t) => {
+      const { p } = await visit(t, { ...desktop, reducedMotion: "reduce" });
+      await reaches(p, 6);
+      await p.waitForTimeout(1500);
+      assert.equal(await second(p), 6);
+      await p.keyboard.press("ArrowRight");
+      await reaches(p, 21);
+    }),
+    t.test("without WebGL there is still a picture and the practices", async (t) => {
       const { p } = await visit(t, desktop, noWebGL);
       assert.equal(await p.locator("html.live").count(), 0);
-      // Pale words need the night behind them; without it they turn dark.
-      for (const id of ["open", "initiative", "view", "night"])
-        assert.equal(await p.evaluate((id) => getComputedStyle(document.getElementById(id)).color, id), "rgb(8, 40, 43)");
-      await go(p, "night");
+      assert.match(await p.evaluate(() => getComputedStyle(document.getElementById("scene")).backgroundImage), /between-sessions\.jpg/);
+      await p.click("#breathe");
       await p.getByRole("button", { name: "Box breathing" }).click();
       await p.getByRole("heading", { name: "Inhale" }).waitFor();
     }),
-    ...[[320, 568], [390, 844], [768, 1024], [844, 390], [1024, 768], [1920, 1080]].map(([width, height]) =>
-      t.test(`words fit at ${width} by ${height}`, async (t) => {
+    ...[[320, 568], [390, 844], [768, 1024], [844, 390], [1920, 1080]].map(([width, height]) =>
+      t.test(`everything fits at ${width} by ${height}`, async (t) => {
         const { p } = await visit(t, { viewport: { width, height }, reducedMotion: "reduce" }, noWebGL); // layout only
-        const spill = await p.evaluate(() => {
-          const bad = [];
-          if (document.documentElement.scrollWidth > innerWidth) bad.push("page is wider than the screen");
-          for (const el of document.querySelectorAll("header > *")) if (el.getBoundingClientRect().right > innerWidth - 12) bad.push(`${el.className || el.id} runs off the header`);
-          for (const box of document.querySelectorAll(".words")) {
-            const id = box.parentElement.id;
-            if (id !== "night" && box.scrollHeight > box.clientHeight + 1) bad.push(`${id} is ${box.scrollHeight - box.clientHeight}px too tall`);
-            for (const el of box.children) if (el.getBoundingClientRect().right > innerWidth) bad.push(`${id} runs off the side`);
-            // Content that is centred or bottom-aligned overflows upward, under the header.
-            const first = box.firstElementChild.getBoundingClientRect().top - box.getBoundingClientRect().top;
-            if (first < 56) bad.push(`${id} starts ${Math.round(first)}px from the top`);
-          }
-          return bad;
-        });
-        assert.deepEqual(spill, []);
+        const spill = (within) =>
+          p.evaluate((within) => [...document.querySelectorAll(within)].filter((e) => e.checkVisibility()).filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map((e) => e.outerHTML.slice(0, 60)), within);
+        assert.deepEqual(await spill("#controls button"), []);
+        await p.click("#breathe");
+        assert.deepEqual(await spill("#practice button"), []);
+        await p.click("[data-start=stop]");
+        assert.deepEqual(await spill("#practice button, .guide > *"), []);
       }),
     ),
   ]);

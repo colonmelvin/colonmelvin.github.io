@@ -59,6 +59,8 @@ export function initPractices({ reduced, chime, changed }) {
     idle = 0,
     position = 0,
     waiting = false,
+    guiding = false, // the ring is up
+    latest = "sigh",
     inside = false;
   const write = (a, b, c) => {
     if (about.textContent !== a) about.textContent = a;
@@ -135,21 +137,33 @@ export function initPractices({ reduced, chime, changed }) {
     }
     return rest;
   }
-  function enter(id, from) {
+  function menu() {
+    now = null;
+    waiting = false;
+    guiding = false;
+    write("", "Take a breath", "");
+    show("menu", `[data-start=${latest}]`);
+  }
+  function enter(from) {
     opener = from;
     inside = true;
     dialog.showModal();
     document.documentElement.classList.add("held");
+    menu();
+  }
+  function choose(id) {
+    latest = id;
+    guiding = true;
     if (id === "timer") {
       now = null;
       write("Meditation", "How long?", "Minutes");
       show("durations", "[data-minutes]");
     } else begin(PRACTICES[id]);
-    changed();
   }
   function leave() {
     if (!inside) return;
     inside = false;
+    guiding = false;
     now = null;
     waiting = false;
     dialog.close();
@@ -157,7 +171,9 @@ export function initPractices({ reduced, chime, changed }) {
     opener?.focus({ preventScroll: true });
     changed();
   }
-  for (const b of $$("[data-start]")) b.onclick = () => enter(b.dataset.start, b);
+  const back = () => (dialog.dataset.view === "menu" ? leave() : menu());
+  $("#breathe").onclick = (e) => enter(e.currentTarget);
+  for (const b of $$("[data-start]")) b.onclick = () => choose(b.dataset.start);
   for (const b of $$("[data-minutes]")) b.onclick = () => begin({ duration: b.dataset.minutes * 60 });
   $("#previous").onclick = () => {
     if (position) stepTo(position - 1);
@@ -174,11 +190,12 @@ export function initPractices({ reduced, chime, changed }) {
     $("#hold").textContent = waiting ? "Resume" : "Pause";
     changed();
   };
-  $("#end").onclick = $("#another").onclick = $("#practice .leave").onclick = leave;
+  $("#end").onclick = $("#another").onclick = menu;
+  $("#practice .leave").onclick = back;
   $("#repeat").onclick = () => begin(chosen);
   dialog.addEventListener("cancel", (e) => {
     e.preventDefault();
-    leave();
+    back();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && now && !waiting && dialog.dataset.view === "during") $("#hold").click();
@@ -193,6 +210,9 @@ export function initPractices({ reduced, chime, changed }) {
     },
     get inside() {
       return inside;
+    },
+    get guiding() {
+      return guiding;
     },
     get waiting() {
       return waiting;

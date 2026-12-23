@@ -13,13 +13,14 @@ export function initAudio(readScene) {
     loaded = false,
     loading,
     ring = null,
-    panNode;
+    panNode,
+    hiss;
   const recordings = ["/audio/ambient.mp3", "/audio/start-bell.mp3", "/audio/bell.mp3"],
     buffers = [];
   function soundUI() {
     for (const b of $$(".sound")) {
       b.setAttribute("aria-pressed", String(enabled));
-      b.textContent = "Sound " + (enabled ? "on" : "off");
+      if (b.dataset.words) b.textContent = "Sound " + (enabled ? "on" : "off");
     }
   }
   function updateSound() {
@@ -36,13 +37,13 @@ export function initAudio(readScene) {
   function soundStep() {
     if (!ac || !enabled) return;
     const now = ac.currentTime;
-    const { inside, paused, storm, night, sceneTime } = readScene();
+    const { inside, paused, storm, night, hush = 0, sceneTime } = readScene();
     const still = inside || paused;
     // Match the quiet recording to the wind and let distant birds recede at dusk.
-    const level = inside ? 22 : 18 - 2 * storm - 4 * night;
+    const level = inside ? 22 : (18 - 2 * storm - 4 * night) * (1 - 0.88 * hush);
     room.gain.setTargetAtTime(level, now, 0.38);
     canopy.frequency.setTargetAtTime(inside ? 14000 : 12500 - 9600 * night, now, 0.42);
-    rustle.gain.setTargetAtTime(still ? 0.009 : 0.018 + 0.089 * storm - 0.01 * night, now, 0.26);
+    rustle.gain.setTargetAtTime(still ? 0.009 : (0.018 + 0.089 * storm - 0.01 * night) * (1 - 0.8 * hush), now, 0.26);
     tone.frequency.setTargetAtTime(still ? 310 : 410 + 940 * storm, now, 0.23);
     if (panNode)
       panNode.pan.setTargetAtTime(still ? 0 : 0.48 * sin(sceneTime * 1.68) * storm, now, 0.28);
@@ -72,7 +73,7 @@ export function initAudio(readScene) {
       rustle.connect(panNode);
       panNode.connect(master);
     } else rustle.connect(master);
-    const buf = ac.createBuffer(2, ac.sampleRate * 6, ac.sampleRate);
+    const buf = (hiss = ac.createBuffer(2, ac.sampleRate * 6, ac.sampleRate));
     for (let i = 0; i < 2; i++) {
       const wave = buf.getChannelData(i);
       for (let j = 0; j < wave.length; j++) wave[j] = Math.random() * 2 - 1;
@@ -127,6 +128,28 @@ export function initAudio(readScene) {
       osc.stop(now + 1.4);
     }
   }
+  // Thunder: a crack, then the same noise rolling away underneath it.
+  function thunder(weight) {
+    if (!enabled || !loaded || document.hidden) return;
+    const now = ac.currentTime;
+    for (const [delay, from, to, level, length] of [[0.02, 2600, 300, 0.2, 0.5], [0.12, 320, 46, 0.95, 4.6]]) {
+      const noise = ac.createBufferSource(),
+        low = ac.createBiquadFilter(),
+        env = ac.createGain();
+      noise.buffer = hiss;
+      low.type = "lowpass";
+      low.frequency.setValueAtTime(from, now + delay);
+      low.frequency.exponentialRampToValueAtTime(to, now + delay + length);
+      env.gain.setValueAtTime(0, now + delay);
+      env.gain.linearRampToValueAtTime(level * weight, now + delay + 0.03);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + delay + length);
+      noise.connect(low);
+      low.connect(env);
+      env.connect(master);
+      noise.start(now + delay, delay * 9);
+      noise.stop(now + delay + length + 0.1);
+    }
+  }
   for (const b of $$(".sound"))
     b.onclick = async () => {
       enabled = !enabled;
@@ -143,11 +166,11 @@ export function initAudio(readScene) {
         await ac?.close().catch(() => {});
         ac = null;
         soundUI();
-        b.textContent = "Retry sound";
+        if (b.dataset.words) b.textContent = "Retry sound";
         console.error(err);
       }
     };
   soundUI();
 
-  return { chime, note, updateSound, soundStep };
+  return { chime, note, thunder, updateSound, soundStep };
 }

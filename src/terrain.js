@@ -6,7 +6,7 @@ import { MAJOR, MINOR, clamp, floor, mix, random } from "./math.js";
 export const LEVELS = 6;
 export const COLUMNS = 1024;
 
-function refine(points, roll, depth) {
+function refine(points, roll, depth, exact) {
   const out = [points[0]];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1],
@@ -18,7 +18,7 @@ function refine(points, roll, depth) {
       back = MINOR;
     // The first two rounds are drawn exactly. After that the order of the
     // strokes and their depth vary, as they do in the field.
-    if (depth > 1) {
+    if (depth > 1 && !exact) {
       const k = floor(roll() * 3);
       widths = [widths[k], widths[(k + 1) % 3], widths[(k + 2) % 3]];
       push += (roll() - 0.5) * 0.2;
@@ -35,10 +35,10 @@ function refine(points, roll, depth) {
   return out;
 }
 
-export function range(base, seed, levels = LEVELS) {
+export function range(base, seed, levels = LEVELS, exact = false) {
   const roll = random(seed);
   const rounds = [base.map(([x, y]) => ({ x, y, flat: y }))];
-  for (let k = 1; k <= levels; k++) rounds.push(refine(rounds[k - 1], roll, k));
+  for (let k = 1; k <= levels; k++) rounds.push(refine(rounds[k - 1], roll, k, exact));
   return rounds;
 }
 
@@ -55,8 +55,10 @@ export function sample(points, columns = COLUMNS) {
   return out;
 }
 
-// The drawn mountain: one stroke of buying, one of selling.
-export const child = range([[0, 0], [0.5, 1], [1, 0]], 11);
+// One stroke of buying and one of selling, never varied, so any push in it is
+// the whole climb again at a smaller size. That is what the camera backs out of.
+export const climb = range([[0, 0], [0.5, 1], [1, 0]], 11, 7, true).at(-1);
+export const peak = sample(range([[0, 0], [0.5, 1], [1, 0]], 11, 6, true).at(-1));
 
 // Five ranges for the view, far to near.
 const bases = [
