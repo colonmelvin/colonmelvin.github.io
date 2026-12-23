@@ -126,8 +126,9 @@ void main(){
   vec2 p = gl_FragCoord.xy / uDpr; p.y = uRes.y - p.y;
   if (uFade < .004 || p.y < uSea - uSwell * uRes.y * .3 - 3.) { o = vec4(0.); return; }
   vec4 acc = vec4(0.);
+  vec3 calm;
   float z = clamp((p.y - uSea) / (uRes.y - uSea), 0., 1.);
-  if (p.y > uSea - 1.) {
+  {
     // Still water: long ripples that open up toward the viewer.
     float far = 1. / (z + .07);
     vec2 q = vec2((p.x / uRes.x - .5) * far * .16 * uRes.x / uRes.y, far * .62);
@@ -146,11 +147,14 @@ void main(){
     c = mix(c, uSunCol, exp(-lane * lane) * (.12 + .88 * spark) * uDisc * .8);
     c = mix(c, uShallow, smoothstep(.57, .66, rip) * .26 * (1. - z * .4));
     float a = smoothstep(-.6, .6, p.y - uSea);
+    calm = c;
     acc = vec4(c * a, a);
   }
   // Then it stands up: ranks of waves with torn crests.
-  float up = smoothstep(.14, .42, uSwell);
-  if (up > 0.) for (int k = 0; k < 5; k++) {
+  // They rise out of the still water and take its colour with them, so nothing
+  // has to fade in over the top.
+  float up = smoothstep(.03, .34, uSwell);
+  if (uSwell > .004) for (int k = 0; k < 5; k++) {
     float f = float(k) / 4.;
     float base = mix(uSea + 3., uRes.y * 1.04, pow(f, 1.2));
     float amp = uSwell * min(uRes.y, uRes.x * 1.25) * mix(.05, .27, f), lam = min(uRes.y, uRes.x * 1.15) * mix(.2, .78, f);
@@ -162,7 +166,7 @@ void main(){
     float set = .3 + 1.25 * n(vec2(x / lam * .19 + .4, .71 - f * .23));
     float crest = base - amp * wave * set - uSwell * 5. * (n(vec2(x / lam * 1.7, f)) - .5);
     float below = p.y - crest, d = below / (amp + 2.);
-    float a = smoothstep(-.7, .7, below) * up;
+    float a = smoothstep(-.7, .7, below);
     if (a <= 0.) continue;
     float grain = n(vec2(x / lam * .9, below / lam * 1.6 + f * .6));
     vec3 c = mix(mix(uShallow, uDeep, .42 + .3 * f), uDeep * (1. - .3 * f), smoothstep(0., 1.05, d + (grain - .5) * .5));
@@ -172,6 +176,7 @@ void main(){
     foam = max(foam, smoothstep(2.6, .6, below) * .55);
     float vein = smoothstep(.045, .0, abs(n(vec2(x / lam * .8 + d * .2, d * .33 + f)) - .52)) * smoothstep(1.1, .2, d) * uSwell * .32;
     c = mix(c, uFoam, clamp(foam * (.55 + .4 * f) + vein, 0., 1.));
+    c = mix(calm, c, up);
     acc = vec4(c * a, a) + acc * (1. - a);
   }
   float g = h1(dot(floor(gl_FragCoord.xy), vec2(.0137, .7311))) - .5;

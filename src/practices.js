@@ -172,7 +172,6 @@ export function initPractices({ reduced, chime, changed }) {
     changed();
   }
   const back = () => (dialog.dataset.view === "menu" ? leave() : menu());
-  $("#breathe").onclick = (e) => enter(e.currentTarget);
   for (const b of $$("[data-start]")) b.onclick = () => choose(b.dataset.start);
   for (const b of $$("[data-minutes]")) b.onclick = () => begin({ duration: b.dataset.minutes * 60 });
   $("#previous").onclick = () => {
@@ -201,6 +200,12 @@ export function initPractices({ reduced, chime, changed }) {
     if (document.hidden && now && !waiting && dialog.dataset.view === "during") $("#hold").click();
   });
   return {
+    // Straight in: to the list, or to one practice by name.
+    open(name) {
+      if (!inside) enter($("#breathe"));
+      if (PRACTICES[name] || name === "timer") choose(name);
+    },
+    leave,
     tick(dt) {
       if (!waiting) {
         if (!reduced) idle += dt;

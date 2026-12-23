@@ -63,6 +63,7 @@ const practices = initPractices({
   changed() {
     audio.updateSound();
     if (practices && practices.inside !== away) cut(() => (away = practices.inside));
+    if (practices && !practices.inside && location.hash) history.replaceState(null, "", location.pathname + location.search);
     request();
   },
 });
@@ -189,6 +190,19 @@ function setPlaying(on) {
 }
 hold.onclick = () => setPlaying(!playing);
 
+// Ways to breathe: the ring, the B key, an address like #breathe or #box, and
+// the sun or the moon, for whoever thinks to touch it.
+const NAMES = { breathe: "", sigh: "sigh", box: "box", body: "body", stop: "stop", grounding: "senses", meditation: "timer" };
+const named = () => NAMES[location.hash.slice(1).toLowerCase()];
+function breathe(name = "") {
+  if (!location.hash) history.replaceState(null, "", "#breathe");
+  practices.open(name);
+}
+$("#breathe").onclick = () => breathe();
+addEventListener("hashchange", () => named() !== undefined && breathe(named()));
+const onLight = (e) => stage && !away && now?.sky.uDisc > 0.4 && Math.hypot(e.clientX - now.sun.x, e.clientY - now.sun.y) < now.sun.r * 1.2 + 6 && e.clientY < now.line;
+box.addEventListener("click", (e) => onLight(e) && breathe());
+
 // Controls step back while nobody is reaching for them.
 let resting = 0;
 function wake() {
@@ -198,7 +212,9 @@ function wake() {
 }
 addEventListener("keydown", (e) => {
   wake();
-  if (practices.inside || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "b" || e.key === "B") return practices.inside ? practices.leave() : breathe();
+  if (practices.inside) return;
   if (e.key === " " && !e.target.closest("button")) {
     e.preventDefault();
     setPlaying(!playing);
@@ -212,6 +228,7 @@ addEventListener(
   "pointermove",
   (e) => {
     wake();
+    box.style.cursor = onLight(e) ? "pointer" : "";
     if (still) return;
     const d = Math.hypot(e.clientX - pointer.tx, e.clientY - pointer.ty);
     if (pointer.force < 0.02) {
@@ -239,4 +256,8 @@ addEventListener("resize", () => {
   timer = setTimeout(resize, 90);
 });
 resize();
+if (named() !== undefined) {
+  away = true; // nothing to cut from
+  breathe(named());
+}
 wake();

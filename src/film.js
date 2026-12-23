@@ -84,16 +84,34 @@ const reach = (t) => {
   }
   return sum;
 };
-export function swell(t) {
+const rough = (t) => {
   let most = 0;
   for (let k = 0; k < 14; k++) most = max(most, (reach(t - k * 0.6) - 4.6) * exp(-k * 0.6 * (t < 33 ? 0.42 : 0.055)));
-  return clamp(most / 19) * step(7, 12, t) * (1 - step(52, 59, t));
+  return clamp(most / 19) * step(6, 10, t) * (1 - step(52, 59, t));
+};
+// Bars arrive one at a time and water does not. Average each reading over the
+// seconds around it, so the sea swells and settles without a flicker.
+function settle(read, width) {
+  const raw = Float64Array.from({ length: LENGTH * 20 + 2 }, (_, i) => read(i / 20)),
+    wide = Math.round(width * 60);
+  const table = raw.map((_, i) => {
+    let sum = 0,
+      all = 0;
+    for (let k = -wide; k <= wide; k++) {
+      const w = exp(-0.5 * (k / (width * 20)) ** 2);
+      sum += w * raw[clamp(i + k, 0, raw.length - 1)];
+      all += w;
+    }
+    return sum / all;
+  });
+  return (t) => {
+    const at = clamp(t, 0, LENGTH) * 20,
+      i = Math.floor(at);
+    return mix(table[i], table[i + 1], at - i);
+  };
 }
-function price(t) {
-  let sum = 0;
-  for (let k = 0; k < 10; k++) sum += bar(printing(t - k * 0.12)).close / 10;
-  return sum;
-}
+export const swell = settle(rough, 1.1);
+const price = settle((t) => bar(printing(t)).close, 0.55);
 // Zooming out, with a breath each time the picture matches itself.
 export const octave = (t) => {
   const z = clamp((t - 84) / 6.6) * 3;

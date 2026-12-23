@@ -25,7 +25,11 @@ The session is drawn, not recorded. It copies the anatomy of real initiative day
 
 ## Controls
 
-They fade until you move. Pause, sound (off until asked for) and six breathing practices. Also: space to pause, arrows to step five seconds, scroll to wind the day by hand, and the pointer scatters the birds. `?t=60` opens at a given second and `?side=sell` gives sellers the first day.
+They fade until you move. Pause, sound (off until asked for) and six breathing practices. Also: space to pause, arrows to step five seconds, scroll to wind the day by hand, and the pointer scatters the birds. 
+
+To go straight to the practices, open `/breathe`, or one of them with `#sigh`, `#box`, `#body`, `#stop`, `#grounding` or `#meditation`. During the film, press B, or click the sun or the moon.
+
+`?t=60` opens at a given second and `?side=sell` gives sellers the first day.
 
 ## Local development
 

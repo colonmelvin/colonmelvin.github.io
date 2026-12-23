@@ -77,6 +77,20 @@ test("the sea is as rough as the bars, and calmest just before it moves", () => 
   assert.equal(swell(66), 0);
 });
 
+test("the sea never flickers", () => {
+  let turns = 0,
+    way = 0;
+  for (let t = 6; t < 30; t += 0.05) {
+    const d = swell(t + 0.05) - swell(t);
+    assert.ok(Math.abs(d) < 0.03, `jumps at ${t.toFixed(2)}`);
+    if (Math.abs(d) > 0.0005 && Math.sign(d) !== way) {
+      if (way) turns++;
+      way = Math.sign(d);
+    }
+  }
+  assert.ok(turns <= 8, `${turns} turns`);
+});
+
 test("lightning marks the breakout and the second push", () => {
   assert.equal(Math.round(printing(STRIKES[0])), MARK.drive);
   assert.equal(Math.round(printing(STRIKES[1])), MARK.second);

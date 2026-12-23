@@ -99,6 +99,29 @@ test("page", { concurrency: true }, async (t) => {
       assert.ok((await second(p)) < 24);
       await p.waitForFunction(() => performance.getEntriesByType("resource").filter((r) => r.name.endsWith(".mp3")).length === 3);
     }),
+    t.test("the practices have their own address, a key, and a door in the sky", async (t) => {
+      const { p } = await visit(t, desktop, null, "breathe/");
+      const menu = p.getByRole("button", { name: "Box breathing" }),
+        shut = () => p.locator("#practice").waitFor({ state: "hidden" });
+      await menu.waitFor();
+      assert.equal(new URL(p.url()).hash, "#breathe");
+      assert.equal(await second(p), 0); // the film has not started without them
+      await p.keyboard.press("Escape");
+      await shut();
+      assert.equal(new URL(p.url()).hash, "");
+      await p.keyboard.press("b");
+      await menu.waitFor();
+      await p.keyboard.press("b");
+      await shut();
+      await p.evaluate(() => (location.hash = "box"));
+      await p.getByRole("heading", { name: "Inhale" }).waitFor();
+      await p.goto(server.resolvedUrls.local[0] + "?t=103.2");
+      await p.waitForFunction(() => +document.documentElement.dataset.second >= 103);
+      await p.mouse.click(300, 200);
+      assert.equal(await p.isVisible("#practice"), false);
+      await p.mouse.click(1280 * 0.72, 800 * 0.24);
+      await menu.waitFor();
+    }),
     t.test("all six practices run on a phone, with reduced motion", async (t) => {
       const { p } = await visit(t, { ...phone, reducedMotion: "reduce" });
       await p.tap("#breathe");
