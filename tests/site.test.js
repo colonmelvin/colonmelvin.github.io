@@ -5,7 +5,9 @@ import { chromium } from "playwright";
 let browser, server;
 before(async () => {
   server = await preview({ build: { outDir: process.env.OUT || "out" }, preview: { host: "127.0.0.1", port: 0 } });
-  browser = await chromium.launch({ args: ["--mute-audio"] });
+  // Without a GPU, headless Chrome can lose WebGL a moment after the page starts.
+  // Asking for the software renderer outright keeps it.
+  browser = await chromium.launch({ args: ["--mute-audio", "--enable-unsafe-swiftshader", "--use-angle=swiftshader"] });
 });
 after(async () => {
   await browser?.close();
@@ -43,7 +45,8 @@ const second = (p) => p.evaluate(() => +document.documentElement.dataset.second)
 const reaches = (p, t) => p.waitForFunction((t) => +document.documentElement.dataset.second >= t, t);
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
-test("page", { concurrency: true }, async (t) => {
+// One at a time: without a GPU, films playing side by side starve each other.
+test("page", { concurrency: 1 }, async (t) => {
   await Promise.all([
     t.test("plays by itself, without words, a name or a scrollbar", async (t) => {
       const { p, audio } = await visit(t, desktop);
@@ -59,7 +62,7 @@ test("page", { concurrency: true }, async (t) => {
       assert.equal(audio.length, 0);
     }),
     t.test("when the day ends another begins, with the other side in control", async (t) => {
-      const { p } = await visit(t, desktop, null, "?t=107");
+      const { p } = await visit(t, desktop, null, "?t=92.6");
       await p.waitForFunction(() => document.documentElement.dataset.side === "sell" && +document.documentElement.dataset.second < 5);
     }),
     t.test("can be paused, stepped and wound by hand", async (t) => {
@@ -115,11 +118,11 @@ test("page", { concurrency: true }, async (t) => {
       await shut();
       await p.evaluate(() => (location.hash = "box"));
       await p.getByRole("heading", { name: "Inhale" }).waitFor();
-      await p.goto(server.resolvedUrls.local[0] + "?t=103.2");
-      await p.waitForFunction(() => +document.documentElement.dataset.second >= 103);
+      await p.goto(server.resolvedUrls.local[0] + "?t=85.4");
+      await p.waitForFunction(() => +document.documentElement.dataset.second >= 85);
       await p.mouse.click(300, 200);
       assert.equal(await p.isVisible("#practice"), false);
-      await p.mouse.click(1280 * 0.72, 800 * 0.24);
+      await p.mouse.click(1280 * 0.74, 800 * 0.2);
       await menu.waitFor();
     }),
     t.test("all six practices run on a phone, with reduced motion", async (t) => {
@@ -149,7 +152,7 @@ test("page", { concurrency: true }, async (t) => {
       await p.waitForTimeout(1500);
       assert.equal(await second(p), 6);
       await p.keyboard.press("ArrowRight");
-      await reaches(p, 21);
+      await reaches(p, 19);
     }),
     t.test("without WebGL there is still a picture and the practices", async (t) => {
       const { p } = await visit(t, desktop, noWebGL);

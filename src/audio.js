@@ -128,6 +128,47 @@ export function initAudio(readScene) {
       osc.stop(now + 1.4);
     }
   }
+  // A stop: one low knock on wood, and gone.
+  function knock() {
+    if (!enabled || !loaded || document.hidden) return;
+    const now = ac.currentTime;
+    for (const [from, to, level, length] of [[148, 62, 0.34, 0.42], [420, 210, 0.05, 0.09]]) {
+      const osc = ac.createOscillator(),
+        env = ac.createGain();
+      osc.frequency.setValueAtTime(from, now);
+      osc.frequency.exponentialRampToValueAtTime(to, now + length * 0.5);
+      env.gain.setValueAtTime(0, now);
+      env.gain.linearRampToValueAtTime(level, now + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + length);
+      osc.connect(env);
+      env.connect(master);
+      osc.start(now);
+      osc.stop(now + length + 0.05);
+    }
+  }
+  // A leaf for every R: each is the next note of one chord. At the target the
+  // whole chord opens.
+  const chord = [261.6, 392, 523.2, 659.3, 784];
+  function leaf(n, last) {
+    if (!enabled || !loaded || document.hidden) return;
+    const now = ac.currentTime;
+    (last ? chord : [chord[(n - 1) % chord.length]]).forEach((pitch, i) => {
+      for (const [k, level] of [[1, 1], [2, 0.22], [3.01, 0.07]]) {
+        const osc = ac.createOscillator(),
+          env = ac.createGain(),
+          start = now + i * 0.085,
+          long = (last ? 4.2 : 2) / k ** 0.6;
+        osc.frequency.value = pitch * k;
+        env.gain.setValueAtTime(0, start);
+        env.gain.linearRampToValueAtTime(level * (last ? 0.075 : 0.085), start + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + long);
+        osc.connect(env);
+        env.connect(master);
+        osc.start(start);
+        osc.stop(start + long + 0.05);
+      }
+    });
+  }
   // Thunder: a crack, then the same noise rolling away underneath it.
   function thunder(weight) {
     if (!enabled || !loaded || document.hidden) return;
@@ -172,5 +213,5 @@ export function initAudio(readScene) {
     };
   soundUI();
 
-  return { chime, note, thunder, updateSound, soundStep };
+  return { chime, note, knock, leaf, thunder, updateSound, soundStep };
 }

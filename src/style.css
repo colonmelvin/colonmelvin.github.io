@@ -92,6 +92,13 @@ a {
 /* Until the stage is running, and wherever it can't, one frame of the film. */
 :root:not(.live) #scene {
   background: #0c1636 url(/images/between-sessions.jpg) center / cover;
+  /* Held back a moment, so it never flashes up before the film's own night. */
+  animation: arrive 0.6s 0.9s both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
 }
 html,
 body {
@@ -119,9 +126,6 @@ body {
   transition:
     opacity 0.7s,
     color 0.35s;
-}
-.bright #controls {
-  color: var(--umber);
 }
 .resting #controls:not(:focus-within, :hover),
 .held #controls {

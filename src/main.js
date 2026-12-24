@@ -1,8 +1,9 @@
-import { abs, clamp, exp, floor, min, mix, sqrt } from "./math.js";
+import { abs, clamp, exp, floor, hill, min, mix, sqrt } from "./math.js";
 import { bars } from "./session.js";
 import { createStage } from "./stage.js";
 import { arrange, buffer } from "./crowd.js";
-import { LENGTH, NIGHT, STILLS, STRIKES, film, layout, lightInk } from "./film.js";
+import { LEAVES, LENGTH, NIGHT, PULLED, STILLS, STRIKES, film, layout } from "./film.js";
+import { skyline } from "./terrain.js";
 import { drawInk } from "./ink.js";
 import { initAudio } from "./audio.js";
 import { initPractices } from "./practices.js";
@@ -50,7 +51,7 @@ const audio = initAudio(() => ({
   storm: now?.storm || 0,
   night: now?.night || 0,
   // The market holds its breath before it moves.
-  hush: now && t > 26 && t < 33.3 ? 1 - now.storm : 0,
+  hush: hill(35.8, 37.4, 40.2, 41.4, t),
   sceneTime: time,
   inside: practices.inside,
   waiting: practices.waiting,
@@ -94,6 +95,8 @@ function paint() {
   if (!stage) return;
   const { sky, air, hills, sun, sea } = now,
     lamp = [sun.x, sun.y, sun.r];
+  const row = skyline(...now.span);
+  stage.skyline(row);
   const made = arrange(now, L, time, pointer, still),
     // Thunder shakes the crowd and the lines drawn over it together.
     jolt = still ? 0 : (now.flash * 5 + now.storm ** 3 * now.chop * 1.6) * (L.tall ? 0.6 : 1),
@@ -112,8 +115,7 @@ function paint() {
   });
   const dense = overlay.width / L.W;
   pen.setTransform(dense, 0, 0, dense, shift[0] * dense, shift[1] * dense);
-  drawInk(pen, now, L, { cycle: guide.cycle });
-  root.classList.toggle("bright", !lightInk(at));
+  drawInk(pen, now, L, { cycle: guide.cycle, row, time, still });
   root.dataset.second = String(floor(t));
   root.dataset.side = dir > 0 ? "buy" : "sell";
   if (playing && !away && !still) {
@@ -158,7 +160,13 @@ function frame(stamp) {
         dir = -dir;
         lastBar = -1;
       }
-      if (playing) for (const s of STRIKES) if (before < s && t >= s && t - before < 0.6) audio.thunder(s === STRIKES[0] ? 1 : 0.8);
+      if (playing && t - before < 0.6) {
+        const passed = (s) => before < s && t >= s;
+        if (STRIKES.some(passed)) audio.thunder(passed(STRIKES[0]) ? 1 : 0.8);
+        // Out at the stop, twice. Then a note for every R, and the flower.
+        if (PULLED.slice(0, -1).some(passed)) audio.knock();
+        LEAVES.forEach((s, n) => passed(s) && audio.leaf(n + 1, n === LEAVES.length - 1));
+      }
     } else time += dt;
     wind += (playing || away ? dt : 0) * (0.004 + 0.075 * (now?.storm || 0));
   }

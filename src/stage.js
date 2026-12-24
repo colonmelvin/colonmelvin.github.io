@@ -1,18 +1,21 @@
-import { COLUMNS, peak, ranges } from "./terrain.js";
+import { COLUMNS, country, ranges } from "./terrain.js";
 import { fbmTile } from "./tile.js";
 // Four passes: the sky, the ranges, the water, and the crowd as instanced quads.
 // The crowd is uploaded back to front in two groups, so stars sit behind the
 // mountains while the session plays in front and is mirrored in calm water.
 export const STRIDE = 16;
-// Third from the back: the mountain the camera backs out of.
-const DRAWN = 2;
+// Heights, one row for each: two far ranges, the mountain, and the ground left
+// by a day of buying and by a day of selling. The mountain is redrawn as the
+// camera backs away from it.
+const ROWS = 5,
+  MOUNTAIN = 2;
 
 const quad = `#version 300 es
 in vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
 
 const skyFrag = `#version 300 es
 precision highp float;
-uniform vec2 uRes; uniform float uDpr, uHorizon, uStorm, uNight, uFlat, uTime, uWind, uGlow, uFlash, uDisc;
+uniform vec2 uRes; uniform float uDpr, uHorizon, uStorm, uNight, uTime, uWind, uGlow, uFlash, uDisc;
 uniform vec3 uTop, uMid, uLow, uCloud, uSunCol, uSun;
 uniform sampler2D uNoise;
 out vec4 o;
@@ -24,10 +27,9 @@ void main(){
   vec3 c = mix(uTop, uMid, smoothstep(0., .66, t));
   c = mix(c, uLow, smoothstep(.45, 1.04, t));
   vec2 q = vec2(uv.x * min(1.9, uRes.x / uRes.y), uv.y);
-  float free = 1. - uFlat;
   // Light around the sun. No rays.
   float d = length(p - uSun.xy) / uSun.z;
-  c = mix(c, uSunCol, uGlow * free * (.62 * exp(-d * .9) + .2 * exp(-d * .28)));
+  c = mix(c, uSunCol, uGlow * (.62 * exp(-d * .9) + .2 * exp(-d * .28)));
   vec3 face = mix(uSunCol, vec3(1., .99, .93), .55);
   face *= 1. - uNight * .16 * smoothstep(.42, .62, n((p - uSun.xy) / uSun.z * .11 + .4));
   c = mix(c, face, uDisc * smoothstep(1., 1. - 2.5 / uSun.z, d));
@@ -38,18 +40,18 @@ void main(){
   float m = n(s) * .62 + n(s * 2.3 + w * .7 + .37) * .26 + n(s * 5.1 + w * 1.3) * .12;
   float band = smoothstep(1.02, .1, t);
   float calm = smoothstep(.5, .78, m) * band * (1. - uStorm);
-  c = mix(c, mix(uLow, vec3(1.), .45), calm * .5 * free * (1. - uNight * .93));
+  c = mix(c, mix(uLow, vec3(1.), .45), calm * .5 * (1. - uNight * .93));
   float dark = smoothstep(.33, .74, m);
   float lit = smoothstep(.5, .66, m) - smoothstep(.64, .84, m);
-  c = mix(c, uCloud, dark * uStorm * .92 * smoothstep(1.12, .25, t) * free);
-  c += uSunCol * lit * uStorm * .11 * free * smoothstep(0., .8, t);
+  c = mix(c, uCloud, dark * uStorm * .92 * smoothstep(1.12, .25, t));
+  c += uSunCol * lit * uStorm * .11 * smoothstep(0., .8, t);
   c += uFlash * vec3(.34, .38, .5) * (.25 + .9 * lit + .5 * (1. - dark)) * smoothstep(1.1, .1, t);
   // Rain, on a slant, only while price is running.
   vec2 r = vec2(p.x + p.y * .22, p.y);
   float k = floor(r.x / 5.);
   float fall = fract(r.y / (190. + 160. * h(vec2(k, 4.))) - uTime * (1.7 + h(vec2(k, 9.))) + h(vec2(k, 1.)));
   float streak = smoothstep(.86, 1., fall) * smoothstep(.6, .0, abs(fract(r.x / 5.) - .5) * 2.) * step(.52, h(vec2(k, 2.)));
-  c += streak * uStorm * uStorm * .15 * free;
+  c += streak * uStorm * uStorm * .15;
   // Printed grain, plus enough noise to stop the gradient from banding.
   float g = h(floor(gl_FragCoord.xy / max(1., uDpr * .75)) + .5) - .5;
   c *= 1. + g * .045;
@@ -59,8 +61,8 @@ void main(){
 const rangeFrag = `#version 300 es
 precision highp float; precision highp sampler2D;
 uniform vec2 uRes; uniform float uDpr, uWind, uHaze;
-uniform vec4 uLayer[6];
-uniform vec4 uView[6];
+uniform vec4 uLayer[${ROWS}];
+uniform vec4 uView[${ROWS}];
 uniform vec3 uFar, uNear, uMist;
 uniform sampler2D uHeights, uNoise;
 out vec4 o;
@@ -74,7 +76,7 @@ void main(){
   vec2 p = gl_FragCoord.xy / uDpr; p.y = uRes.y - p.y;
   vec4 acc = vec4(0.);
   // layer = (base px, height px, tree px, opacity), view = (zoom, shift, depth 0..1, bar pitch px)
-  for (int k = 0; k < 6; k++) {
+  for (int k = 0; k < ${ROWS}; k++) {
     vec4 L = uLayer[k], V = uView[k];
     if (L.w < .004) continue;
     float u = (p.x / uRes.x - .5) * V.x + .5 + V.y;
@@ -109,10 +111,10 @@ void main(){
 
 const seaFrag = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform vec2 uRes; uniform float uDpr, uTime, uWind, uSea, uSwell, uFade, uDisc;
+uniform vec2 uRes; uniform float uDpr, uTime, uWind, uSea, uSwell, uDisc;
 uniform vec3 uDeep, uShallow, uFoam, uSunCol, uSun, uFar, uNear;
-uniform vec4 uLayer[6];
-uniform vec4 uView[6];
+uniform vec4 uLayer[${ROWS}];
+uniform vec4 uView[${ROWS}];
 uniform sampler2D uHeights, uNoise;
 out vec4 o;
 float n(vec2 p){ return texture(uNoise, p).r; }
@@ -124,7 +126,7 @@ float height(float u, int k){
 }
 void main(){
   vec2 p = gl_FragCoord.xy / uDpr; p.y = uRes.y - p.y;
-  if (uFade < .004 || p.y < uSea - uSwell * uRes.y * .3 - 3.) { o = vec4(0.); return; }
+  if (p.y < uSea - uSwell * uRes.y * .3 - 3.) { o = vec4(0.); return; }
   vec4 acc = vec4(0.);
   vec3 calm;
   float z = clamp((p.y - uSea) / (uRes.y - uSea), 0., 1.);
@@ -135,7 +137,7 @@ void main(){
     float rip = n(q + vec2(uWind * .8, uTime * .012)) * .6 + n(q * 2.7 + vec2(-uWind, uTime * .021)) * .4;
     vec3 c = mix(uShallow, uDeep, smoothstep(-.05, .82, z + (rip - .5) * .55));
     float my = uSea - (p.y - uSea) * 1.55 - (rip - .5) * 90. * z, still = 1. - clamp(uSwell * 2.2, 0., 1.);
-    for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < ${ROWS}; k++) {
       vec4 L = uLayer[k], V = uView[k];
       if (L.w < .004) continue;
       float u = ((p.x + (rip - .5) * 16. * z) / uRes.x - .5) * V.x + .5 + V.y;
@@ -181,7 +183,7 @@ void main(){
   }
   float g = h1(dot(floor(gl_FragCoord.xy), vec2(.0137, .7311))) - .5;
   acc.rgb *= 1. + g * .04;
-  o = acc * uFade;
+  o = acc;
 }`;
 
 const seedVert = `#version 300 es
@@ -252,12 +254,18 @@ void main(){
     a = clamp(m + .5, 0., 1.);
     c = mix(edge.rgb, c, clamp(m - shape.z * uDpr + .5, 0., 1.));
   } else if (kind > 3.5) {
-    // A bird: two wings on one beat, seen from the side it is turning to.
+    // A bird from above: the wings go forward to the wrist and sweep back to a
+    // point, and the beat carries the tips.
     float w = abs(y), beat = shape.z;
-    float back = x + .16 - beat * (w - w * w * .35) * 1.15;
-    float thick = mix(.42, .06, pow(w, .7));
-    a = smoothstep(thick + aa, thick - aa, abs(back)) * step(w, 1.);
-    a = max(a, smoothstep(1. + aa * 2., 1. - aa * 2., length(vec2((x - .08) / .62, y / .17))));
+    float lead = .34 + .3 * smoothstep(0., .42, w) - 1.5 * pow(max(0., w - .4), 1.25) - beat * .34 * w * w;
+    float chord = mix(.62, .02, pow(w, .72));
+    float wing = max(x - lead, lead - chord - x);
+    float torso = length(vec2((x - .08) / .86, y / .15)) - 1.;
+    float tail = max(abs(y) - .05 - .16 * clamp((-.42 - x) / .56, 0., 1.), max(x + .3, -.98 - x));
+    a = smoothstep(fwidth(wing), -fwidth(wing) * .4, wing) * step(w, 1.);
+    a = max(a, smoothstep(fwidth(torso), -fwidth(torso) * .4, torso));
+    a = max(a, smoothstep(fwidth(tail), -fwidth(tail) * .4, tail));
+    c = mix(c, edge.rgb, smoothstep(.1, .9, w) * .35);
   } else {
     float d = length(v);
     a = smoothstep(1., 1. - 2. * aa, d);
@@ -325,13 +333,11 @@ export function createStage(canvas) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, noise);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  const rows = 6,
-    data = new Float32Array(COLUMNS * rows);
-  ranges.forEach((r, k) => data.set(r, (k < DRAWN ? k : k + 1) * COLUMNS));
-  data.set(peak, DRAWN * COLUMNS);
+  const data = new Float32Array(COLUMNS * ROWS);
+  [...ranges, new Float32Array(COLUMNS), country(1), country(-1)].forEach((r, k) => data.set(r, k * COLUMNS));
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, COLUMNS, rows, 0, gl.RED, gl.FLOAT, data);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, COLUMNS, ROWS, 0, gl.RED, gl.FLOAT, data);
   for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, q, gl.NEAREST);
   for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE);
 
@@ -358,6 +364,11 @@ export function createStage(canvas) {
       canvas.width = Math.round(w * d);
       canvas.height = Math.round(h * d);
       gl.viewport(0, 0, canvas.width, canvas.height);
+    },
+    // The mountain as it stands on the screen at this moment, column by column.
+    skyline(row) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, MOUNTAIN, COLUMNS, 1, gl.RED, gl.FLOAT, row);
     },
     draw({ sky: S, hills: R, sea, seeds: buf, behind, count, shift, mirror, time }) {
       const flat = (prog, u) => {
