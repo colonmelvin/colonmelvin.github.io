@@ -79,11 +79,11 @@ export function initAudio(readScene) {
     const now = ac.currentTime;
     if (now - last < 0.04) return;
     last = now;
-    const { t, dir, still, paused, inside } = readScene();
+    const { t, dir, rest, still, paused, inside } = readScene();
     forest?.gain.setTargetAtTime(inside ? 22 : 0, now, 0.38);
     // A still picture has no fuse to burn.
     if (inside || paused) kit.set(inside ? INSIDE : WAITING, now, 0.4);
-    else kit.set(still ? { ...levels(t, dir), fuse: 0 } : levels(t, dir), now);
+    else kit.set({ ...levels(t, dir, rest), ...(still && { fuse: 0 }) }, now);
   }
   function play(cue, dir) {
     if (kit && enabled && !document.hidden) kit[cue.play]({ ...cue, notes: cue.notes?.(dir) }, ac.currentTime + 0.01);

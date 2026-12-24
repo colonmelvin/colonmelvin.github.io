@@ -247,6 +247,9 @@ void main(){
     float core = smoothstep(.24, .1, d);
     a = core + exp(-d * d * 5.) * .42 * smoothstep(1., .6, d);
     c = mix(col.rgb, vec3(1., .98, .88), core);
+  } else if (kind > 5.5) {
+    // Light, which only ever adds.
+    a = pow(max(0., 1. - length(v)), 1.7);
   } else if (kind > 4.5) {
     // A candle: straight sides, crisp edges.
     vec2 e = (1. - abs(v)) / max(fwidth(v), vec2(1e-4));
@@ -272,7 +275,7 @@ void main(){
     c = mix(col.rgb, edge.rgb, smoothstep(.2, 1., d));
   }
   a *= shape.y;
-  o = vec4(c * a, a);
+  o = vec4(c * a, kind > 5.5 ? 0. : a);
 }`;
 
 export function createStage(canvas) {

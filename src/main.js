@@ -1,7 +1,7 @@
-import { abs, clamp, exp, floor, min, mix, sqrt } from "./math.js";
+import { TAU, abs, clamp, cos, exp, floor, min, mix, sqrt } from "./math.js";
 import { createStage } from "./stage.js";
 import { arrange, buffer } from "./crowd.js";
-import { LENGTH, NIGHT, STILLS, film, layout } from "./film.js";
+import { END, NIGHT, STILLS, film, layout } from "./film.js";
 import { skyline } from "./terrain.js";
 import { drawInk } from "./ink.js";
 import { initAudio } from "./audio.js";
@@ -29,8 +29,11 @@ root.classList.toggle("live", Boolean(stage));
 const asked = new URLSearchParams(location.search);
 let L = null,
   now = null,
-  t = still ? STILLS[0] : clamp(+asked.get("t") || 0, 0, LENGTH - 0.01),
+  t = still ? STILLS[0] : clamp(+asked.get("t") || 0, 0, END),
   dir = asked.get("side") === "sell" ? -1 : 1,
+  day = 0,
+  ended = 0,
+  rest = 0,
   playing = true,
   push = 0,
   time = 0,
@@ -45,7 +48,7 @@ let L = null,
   guide = { breath: 0.6, cycle: 0 };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0, force: 0, reach: 90 };
 
-const audio = initAudio(() => ({ t, dir, still, paused: !playing, inside: practices.inside, waiting: practices.waiting }));
+const audio = initAudio(() => ({ t, dir, rest, still, paused: !playing, inside: practices.inside, waiting: practices.waiting }));
 // The practices happen at night. The film waits where it was.
 let away = false;
 const practices = initPractices({
@@ -81,7 +84,7 @@ function resize() {
 
 function paint() {
   const at = away ? NIGHT : t;
-  now = film(at, L, { dir, open, breath: guide.breath });
+  now = film(at, L, { dir, open, breath: guide.breath, kept: day > 0, rest });
   if (!stage) return;
   const { sky, air, hills, sun, sea } = now,
     lamp = [sun.x, sun.y, sun.r];
@@ -131,24 +134,27 @@ function frame(stamp) {
   }
   const before = t;
   if (still) {
-    held += playing && !away ? dt : 0;
+    held += playing && !away && !over() ? dt : 0;
     if (held > 7) advance(1);
   } else {
     if (!away) {
       time += playing || abs(push) > 0.01 ? dt : 0;
       const nudge = push * (1 - exp(-dt * 7));
       push -= nudge;
-      t += (playing ? dt : 0) + nudge;
-      // A new day, and the other side has it.
-      if (t >= LENGTH || t < 0) {
-        t = (t + LENGTH) % LENGTH;
-        dir = -dir;
-      }
+      t = min(END, t + (playing ? dt : 0) + nudge);
+      // Wound back past its start, a day is the end of the one before.
+      if (t < 0 && day) turn(-1, END + t);
+      t = clamp(t, 0, END);
       // Not while somebody is winding it.
       if (playing && abs(push) < 0.4) for (const c of CUES) if (before < c.t && t >= c.t) audio.play(c, dir);
     } else time += dt;
     wind += (playing || away ? dt : 0) * (0.004 + 0.075 * (now?.storm || 0));
   }
+  // The film is over but the night is not. The flower breathes, eleven seconds
+  // to a breath.
+  ended = over() && !away ? ended + dt : 0;
+  rest = mix(rest, ended && !still ? 0.5 - 0.5 * cos((ended * TAU) / 11) : 0, 1 - exp(-dt * 3));
+  if (over() !== root.classList.contains("over")) showState();
   const want = away && practices.guiding ? 1 : 0;
   open = still || abs(open - want) < 0.0004 ? want : mix(open, want, 1 - exp(-dt * 3.2));
   pointer.x = mix(pointer.x, pointer.tx, 1 - exp(-dt * 14));
@@ -160,10 +166,18 @@ function frame(stamp) {
   if (playing || away || pointer.force > 0.01 || abs(push) > 0.01) request();
   else last = 0;
 }
+const over = () => t >= END;
+// The next day, or the one before it. Each time, the other side has it.
+function turn(by, at) {
+  day += by;
+  dir = -dir;
+  t = at;
+}
 function advance(by) {
   held = 0;
+  if (over() && by > 0) return cut(() => turn(1, STILLS[0]));
   const k = STILLS.reduce((best, s, i) => (abs(s - t) < abs(STILLS[best] - t) ? i : best), 0);
-  cut(() => (t = STILLS[(k + by + STILLS.length) % STILLS.length]));
+  cut(() => (t = STILLS[clamp(k + by, 0, STILLS.length - 1)]));
 }
 const seek = (seconds) => {
   if (still) return advance(Math.sign(seconds));
@@ -171,14 +185,21 @@ const seek = (seconds) => {
   request();
 };
 
+function showState() {
+  const done = over();
+  root.classList.toggle("over", done);
+  root.classList.toggle("paused", done || !playing);
+  hold.setAttribute("aria-label", done ? "Play the next day" : playing ? "Pause" : "Play");
+}
 function setPlaying(on) {
+  if (on && over()) still ? advance(1) : turn(1, 0);
   playing = on;
-  hold.setAttribute("aria-label", on ? "Pause" : "Play");
-  root.classList.toggle("paused", !on);
+  showState();
   audio.updateSound();
   request();
 }
-hold.onclick = () => setPlaying(!playing);
+const press = () => setPlaying(over() || !playing);
+hold.onclick = press;
 
 // Ways to breathe: the ring, the B key, an address like #breathe or #box, and
 // the sun or the moon, for whoever thinks to touch it.
@@ -190,8 +211,11 @@ function breathe(name = "") {
 }
 $("#breathe").onclick = () => breathe();
 addEventListener("hashchange", () => named() !== undefined && breathe(named()));
-const onLight = (e) => stage && !away && now?.sky.uDisc > 0.4 && Math.hypot(e.clientX - now.sun.x, e.clientY - now.sun.y) < now.sun.r * 1.2 + 6 && e.clientY < now.line;
-box.addEventListener("click", (e) => onLight(e) && breathe());
+const near = (e, { x, y, r }) => stage && !away && e.clientY < now.line && Math.hypot(e.clientX - x, e.clientY - y) < r * 1.2 + 6;
+const onLight = (e) => now?.sky.uDisc > 0.4 && near(e, now.sun);
+// The last flower is where the next day comes from.
+const onFlower = (e) => over() && near(e, now.head);
+box.addEventListener("click", (e) => (onLight(e) ? breathe() : onFlower(e) && press()));
 
 // Controls step back while nobody is reaching for them.
 let resting = 0;
@@ -207,7 +231,7 @@ addEventListener("keydown", (e) => {
   if (practices.inside) return;
   if (e.key === " " && !e.target.closest("button")) {
     e.preventDefault();
-    setPlaying(!playing);
+    press();
   } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") seek(e.key === "ArrowRight" ? 5 : -5);
 });
 addEventListener("focusin", wake);
@@ -218,7 +242,7 @@ addEventListener(
   "pointermove",
   (e) => {
     wake();
-    box.style.cursor = onLight(e) ? "pointer" : "";
+    box.style.cursor = onLight(e) || onFlower(e) ? "pointer" : "";
     if (still) return;
     const d = Math.hypot(e.clientX - pointer.tx, e.clientY - pointer.ty);
     if (pointer.force < 0.02) {

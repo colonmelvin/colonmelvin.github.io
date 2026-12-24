@@ -61,9 +61,27 @@ test("page", { concurrency: 1 }, async (t) => {
       assert.equal(await p.evaluate(() => document.documentElement.scrollHeight > innerHeight), false);
       assert.equal(audio.length, 0);
     }),
-    t.test("when the day ends another begins, with the other side in control", async (t) => {
-      const { p } = await visit(t, desktop, null, "?t=92.6");
-      await p.waitForFunction(() => document.documentElement.dataset.side === "sell" && +document.documentElement.dataset.second < 5);
+    t.test("the film ends at night, and play starts the next day with the other side in control", async (t) => {
+      const { p } = await visit(t, desktop, null, "?t=103"),
+        at = (side, from, to) => p.waitForFunction(([side, from, to]) => {
+          const { side: is, second } = document.documentElement.dataset;
+          return is === side && +second >= from && +second <= to;
+        }, [side, from, to]);
+      const play = p.getByRole("button", { name: "Play the next day" });
+      await play.waitFor();
+      await p.waitForTimeout(1500);
+      await at("buy", 104, 104);
+      await play.click();
+      await at("sell", 0, 5);
+      await p.getByRole("button", { name: "Pause" }).waitFor();
+      // Wound back, it is the night before, and its flower starts the day again.
+      for (let i = 0; i < 2; i++) await p.keyboard.press("ArrowLeft");
+      await at("buy", 90, 103);
+      for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowRight");
+      await play.waitFor();
+      assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector("#controls")).opacity), "1");
+      await p.mouse.click(600, 300);
+      await at("sell", 0, 5);
     }),
     t.test("can be paused, stepped and wound by hand", async (t) => {
       const { p } = await visit(t, desktop, null, "?t=40");

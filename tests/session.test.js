@@ -4,7 +4,7 @@ import { bars, prints, profile, printed, overlap, forming, study, value, later, 
 import { GOLDEN, MAJOR, MINOR, PHI, TAU } from "../src/math.js";
 import { climb, country, ranges, skyline } from "../src/terrain.js";
 import { LADDER } from "../src/ink.js";
-import { AWAY, LEAVES, LENGTH, PLANTED, PULLED, STRIKES, close, film, layout, octave, printing, swell } from "../src/film.js";
+import { AWAY, END, LEAVES, LENGTH, PLANTED, PULLED, STRIKES, close, film, layout, octave, printing, swell } from "../src/film.js";
 import { CUES, levels } from "../src/score.js";
 
 const screens = [[1440, 900], [1920, 1080], [390, 844], [768, 1024], [844, 390]];
@@ -236,7 +236,7 @@ test("the plants keep time with price, and stay on the screen while they matter"
 
 test("every sound is something on the screen", () => {
   const at = (play) => CUES.filter((c) => c.play === play).map((c) => c.t);
-  assert.deepEqual([at("seed"), at("snuff"), at("leaf"), at("thunder")], [PLANTED, PULLED.slice(0, 2), LEAVES, STRIKES]);
+  assert.deepEqual([at("seed"), at("snuff"), at("leaf"), at("thunder")], [PLANTED, PULLED.slice(0, 2), [...LEAVES, END - 2.6], STRIKES]);
   for (const dir of [1, -1]) {
     // Both days are played on the same five notes, and none of them is shrill.
     for (const { play, notes } of CUES)
@@ -245,8 +245,8 @@ test("every sound is something on the screen", () => {
           const n = Math.round(12 * Math.log2(f / 174.614));
           assert.ok([0, 2, 4, 7, 9].includes(((n % 12) + 12) % 12) && f > 140 && f < 1200, `${play} ${f}`);
         }
-    for (let t = 0; t < LENGTH; t += 0.05) {
-      const now = levels(t, dir),
+    for (let t = 0; t <= END; t += 0.05) {
+      const now = levels(t, dir, t % 1),
         q = TRADES.find((_, k) => t >= PLANTED[k] && t < PULLED[k]);
       assert.ok(Object.values(now).flat().every((v) => Number.isFinite(v) && v >= 0), `at ${t}`);
       // The fuse burns while a trade is losing, and at no other time.
@@ -255,13 +255,13 @@ test("every sound is something on the screen", () => {
   }
 });
 
-test("the film never jumps, ends where it begins, and stays finite on any screen", () => {
-  const read = (t, L, dir) => {
-    const S = film(t, L, { dir, open: 0, breath: 0.5 });
+test("the film never jumps, ends in the night the next day begins with, and stays finite on any screen", () => {
+  const read = (t, L, dir, kept) => {
+    const S = film(t, L, { dir, open: 0, breath: 0.5, kept });
     return {
       sky: [S.sky.uTop, S.sky.uMid, S.sky.uLow].flat(),
       place: [...S.flock.path[0], S.one.x, S.one.y, S.head.y, S.camera.x, S.camera.y, S.line].map((v) => v / L.H),
-      seen: S.hills.map((h) => h.layer[3]),
+      seen: [...S.hills.map((h) => h.layer[3]), S.starry, S.stars.on, S.stars.on * S.stars.arc, S.stars.lines * S.stars.petals, S.stars.glow],
       all: [S.flock.path, S.hills.flatMap((h) => [...h.layer, ...h.view]), S.span, S.trail, S.sun.x, S.sun.y, S.sun.r, S.trades, S.chop, S.stars.bend, S.ground.tall].flat(3),
     };
   };
@@ -269,18 +269,23 @@ test("the film never jumps, ends where it begins, and stays finite on any screen
     for (const dir of [1, -1]) {
       const L = layout(w, h);
       let was = read(0, L, dir);
-      for (let t = 1 / 30; t < LENGTH; t += 1 / 30) {
-        const is = read(t, L, dir);
+      const compare = (is, t) => {
         assert.ok(is.all.every(Number.isFinite), `at ${t}`);
         is.sky.forEach((v, i) => assert.ok(Math.abs(v - was.sky[i]) < 0.03, `sky at ${t.toFixed(2)}`));
         is.place.forEach((v, i) => assert.ok(Math.abs(v - was.place[i]) < 0.05, `place ${i} at ${t.toFixed(2)}`));
-        is.seen.forEach((v, i) => assert.ok(Math.abs(v - was.seen[i]) < 0.08, `ground ${i} at ${t.toFixed(2)}`));
+        is.seen.forEach((v, i) => assert.ok(Math.abs(v - was.seen[i]) < 0.08, `ground or stars ${i} at ${t.toFixed(2)}`));
         was = is;
-      }
-      // The next day belongs to the other side.
-      const next = read(0, L, -dir);
+      };
+      for (let t = 1 / 30; t < LENGTH; t += 1 / 30) compare(read(t, L, dir), t);
+      // Only the stars change after that. They were all still up a moment ago.
+      was = read(LENGTH, L, dir);
+      for (let t = LENGTH; t < END + 1 / 30; t += 1 / 30) compare(read(Math.min(t, END), L, dir), t);
+      // The next day belongs to the other side, and starts from the same stars.
+      const next = read(0, L, -dir, true);
       next.sky.forEach((v, i) => assert.ok(Math.abs(v - was.sky[i]) < 0.02));
       next.place.slice(0, 5).forEach((v, i) => assert.ok(Math.abs(v - was.place[i]) < 0.02, `place ${i} at the join`));
-      next.seen.forEach((v, i) => assert.ok(Math.abs(v - was.seen[i]) < 0.02, `ground ${i} at the join`));
+      next.seen.forEach((v, i) => assert.ok(Math.abs(v - was.seen[i]) < 0.02, `ground or stars ${i} at the join`));
+      was = next;
+      for (let t = 1 / 30; t < 12; t += 1 / 30) compare(read(t, L, -dir, true), t);
     }
 });

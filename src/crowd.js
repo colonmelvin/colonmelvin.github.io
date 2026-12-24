@@ -9,11 +9,11 @@ import { worn } from "./terrain.js";
 export const BIRDS = 233;
 // A phone has room for this many before they stop being birds.
 const FEW = 144;
-const PETALS = 55,
-  GUIDE = 987,
+export const PETALS = 55;
+const GUIDE = 987,
   TRADED = prints.length,
   GOLD = SEEDS - 1,
-  room = SEEDS + PETALS + bars.length * 2 + 8;
+  room = SEEDS + PETALS + bars.length * 2 + 260;
 const behind = new Float32Array(room * STRIDE),
   front = new Float32Array(room * STRIDE);
 export const buffer = new Float32Array(room * STRIDE);
@@ -25,6 +25,13 @@ const lowest = min(...profile.keys()),
   middle = (highest + lowest) / 2;
 // Where the circle starts, so that its first .382 sits level over the ridge.
 export const START = -TAU * MINOR * 0.5;
+// At the end of the day the same flower is drawn in stars. Most of them fill it,
+// one goes to the tip of each petal, and the rest stay in the sky.
+const HEART = 2071,
+  DRAWN = HEART + PETALS;
+const PALE = [0.96, 0.95, 0.84],
+  LAMP = [1, 0.76, 0.3],
+  WARM = [1, 0.82, 0.44];
 
 // Its place in the flower, and which bird has it on board. The ones that never
 // trade fly the birds. The gold one grew at the very middle.
@@ -39,6 +46,21 @@ const crew = aboard(BIRDS),
 const bx = new Float32Array(BIRDS),
   by = new Float32Array(BIRDS),
   way = new Float32Array(BIRDS);
+
+// One petal, the same by day as at night. They are a golden angle apart too, so
+// each opens where one of the lines in the circle of stars pointed.
+export function petal(m, head, grown, sway) {
+  const inner = m >= 21,
+    r1 = hash(m + 700),
+    r2 = hash(m + 1300),
+    a = (SEEDS + m) * GOLDEN + START + (inner ? 0.02 : 0),
+    bend = (r2 - 0.5) * 0.24 + sway,
+    long = head.r * (inner ? 0.235 : 0.275) * (0.84 + 0.32 * r2) * grown,
+    broad = head.r * (inner ? 0.09 : 0.1) * (0.85 + 0.3 * r1) * (0.4 + 0.6 * grown),
+    x = head.x + sin(a) * head.r * 0.955 + sin(a + bend) * long * 0.96,
+    y = head.y - cos(a) * head.r * 0.955 - cos(a + bend) * long * 0.96;
+  return { inner, r1, x, y, long, broad, ang: a - TAU / 4 + bend };
+}
 
 // Which spiral arm a slot sits on. Neighbours in the 89 family are 55 slots
 // apart; in the 144 family, 89 apart.
@@ -117,20 +139,13 @@ export function arrange(S, L, time, pointer, still) {
     seedW = seedL * 0.6;
   if (S.bloom > 0.01)
     for (let m = 0; m < PETALS; m++) {
-      const inner = m >= 21,
-        a = (SEEDS + m) * GOLDEN + START + (inner ? 0.02 : 0),
-        r1 = hash(m + 700),
-        r2 = hash(m + 1300);
-      const grown = smooth(clamp(S.bloom * 1.5 - r1 * 0.5)),
-        long = head.r * (inner ? 0.235 : 0.275) * (0.84 + 0.32 * r2) * grown,
-        broad = head.r * (inner ? 0.09 : 0.1) * (0.85 + 0.3 * r1) * (0.4 + 0.6 * grown);
+      const { inner, r1, x, y, long, broad, ang } = petal(m, head, smooth(clamp(S.bloom * 1.5 - hash(m + 700) * 0.5)), still ? 0 : 0.018 * sin(time * 0.9 + m * 1.7));
       if (long < 0.5) continue;
-      const bend = (r2 - 0.5) * 0.24 + (still ? 0 : 0.018 * sin(time * 0.9 + m * 1.7)),
-        x = head.x + sin(a) * head.r * 0.955 + sin(a + bend) * long * 0.96,
-        y = head.y - cos(a) * head.r * 0.955 - cos(a + bend) * long * 0.96;
       const shade = inner ? 1 : 0.86;
-      put(false, x, y, long, broad, a - TAU / 4 + bend, 1, 1, inner ? 0.35 : 0.1, [petals.tip[0] * shade, petals.tip[1] * shade * (0.93 + 0.1 * r1), petals.tip[2] * shade], petals.root);
+      put(false, x, y, long, broad, ang, 1, 1, inner ? 0.35 : 0.1, [petals.tip[0] * shade, petals.tip[1] * shade * (0.93 + 0.1 * r1), petals.tip[2] * shade], petals.root);
     }
+  // At night it gives a little light of its own, more of it on the way in.
+  if (S.stars.glow > 0.01) put(false, head.x, head.y, head.r * 2.3, head.r * 2.3, 0, 6, S.stars.glow * (0.26 + 0.2 * S.rest), 0, LAMP, LAMP);
   if (S.cushion > 0.01)
     put(false, head.x, head.y, head.r * 1.02, head.r * 1.02, 0, 3, S.cushion, 0, petals.edge.map((v, k) => mix(v, petals.ring[k], 0.32)), petals.edge);
 
@@ -301,12 +316,20 @@ export function arrange(S, L, time, pointer, still) {
           heart = smooth(clamp(1 - near / 0.36) * 1.5),
           rim = smooth((near - 0.66) / 0.24);
         const open3 = min(1, near * 3);
+        const off = (S.starry > 0 ? mix(near, sqrt((j + 0.5) / HEART) * 0.95, S.starry) : near) * head.r;
+        let hx = head.x + sin(a) * off,
+          hy = head.y - cos(a) * off;
+        if (S.starry > 0 && j >= HEART && j < DRAWN) {
+          const ray = petal(j - HEART, head, 1, 0);
+          hx = mix(hx, ray.x + cos(ray.ang) * ray.long * 0.97, S.starry);
+          hy = mix(hy, ray.y + sin(ray.ang) * ray.long * 0.97, S.starry);
+        }
         if (flies >= 0) {
           const spread = 0.35 + 0.65 * smooth((0.45 - home) / 0.4);
           hl *= spread;
           hw *= spread;
         }
-        go(head.x + sin(a) * near * head.r, head.y - cos(a) * near * head.r, seedL * (0.78 + 0.22 * open3), seedW * (0.8 + 0.2 * open3), a - TAU / 4, home);
+        go(hx, hy, seedL * (0.78 + 0.22 * open3), seedW * (0.8 + 0.2 * open3), a - TAU / 4, home);
         kind = home > 0.4 || flies < 0 ? 0 : 4;
         if (home > 0.4) ahead = false;
         alpha = flies < 0 ? 1 - smooth((gone - 0.7) / 0.3) : 1;
@@ -326,16 +349,30 @@ export function arrange(S, L, time, pointer, still) {
           const full = mix(mix(petals.ring[k], petals.heart[k], heart), petals.rim[k], rim) * (0.9 + 0.2 * h1);
           colour[k] = mix(colour[k], mix(full, [1, 0.93, 0.6][k], lit) * dim, home);
         }
+        if (S.starry > 0) {
+          const dot = j < HEART ? max(1.5, scale * (0.6 + 0.4 * near)) : max(3, scale * 1.5),
+            light = j < HEART ? PALE : WARM,
+            gleam = still ? 0.6 : 0.5 + 0.5 * sin(a * 13 - near * 9 - time * 0.55);
+          hl = mix(hl, dot, S.starry);
+          hw = mix(hw, dot, S.starry);
+          if (S.starry > 0.5) kind = 2;
+          alpha *= mix(1, j < HEART ? 0.5 + 0.5 * gleam * gleam : 1, S.starry);
+          for (let k = 0; k < 3; k++) colour[k] = mix(colour[k], mix(light[k], WARM[k], heart), S.starry);
+        }
       }
     }
 
     // A star, or for a few of them a light on the ground the day left, where
     // people agreed. At first light they go in from the middle outwards.
-    const star = S.lights >= 0 ? smooth(clamp((S.lights - h1 * 2.2) / 1.8)) : 1 - smooth(clamp((S.dawn - 2.7 * sqrt(j / SEEDS) - h1 * 0.5) / 2));
-    if (star > 0) {
-      const low = h2 < 0.07,
-        drift = still ? 0 : time,
-        pulse = 0.5 + 0.5 * sin(drift * (0.7 + h1 * 1.2) + i);
+    const since = S.kept && j < DRAWN ? 99 : S.dawn,
+      star = S.lights >= 0
+        ? smooth(clamp((S.lights - h1 * 2.2) / 1.8))
+        : max(j < DRAWN ? 0 : S.starry, 1 - smooth(clamp((since - 2.7 * sqrt(j / SEEDS) - h1 * 0.5) / 2)));
+    const low = h2 < 0.07;
+    if (star > 0 || (low && S.starry > 0)) {
+      const drift = still ? 0 : time,
+        pulse = 0.5 + 0.5 * sin(drift * (0.7 + h1 * 1.2) + i),
+        wide2 = low ? 3.4 + 4.6 * h1 : 1.3 + 5.4 * pow(h1, 9) + h2 * 1.2;
       let sx = hash(i + 1500) * W,
         sy = pow(hash(i + 2500), 1.2) * 0.76 * H;
       if (low) {
@@ -343,8 +380,10 @@ export function arrange(S, L, time, pointer, still) {
           up = pow(profile.get(q.row) / widest, 0.85) * 0.9;
         sx = W / 2 - (q.row - middle) * eve * ((wide * W * S.ground.size) / span) + (h1 - 0.5) * 8;
         sy = S.line - (0.03 + 0.8 * hash(i + 2500)) * up * S.ground.tall * H;
+        // Whoever goes up to the flower leaves the light on.
+        const left = S.starry * (1 - smooth((star - 0.75) / 0.25));
+        if (left > 0.01) put(true, sx, sy, wide2, wide2, 0, 2, left * (0.25 + 0.7 * pulse * pulse), 0, LAMP, LAMP);
       }
-      const wide2 = low ? 3.4 + 4.6 * h1 : 1.3 + 5.4 * pow(h1, 9) + h2 * 1.2;
       x = mix(x, sx, star);
       y = mix(y, sy, star);
       hl = mix(hl, wide2, star);
@@ -355,7 +394,7 @@ export function arrange(S, L, time, pointer, still) {
         alpha = low ? 0.25 + 0.7 * pulse * pulse : 0.34 + 0.4 * pulse;
         ahead = low;
       }
-      for (let k = 0; k < 3; k++) colour[k] = mix(colour[k], low ? [1, 0.76, 0.3][k] : [0.96, 0.95, 0.84][k], star);
+      for (let k = 0; k < 3; k++) colour[k] = mix(colour[k], low ? LAMP[k] : PALE[k], star);
     }
 
     // Or a breath.

@@ -287,10 +287,10 @@ export async function instruments(ac, out, bowl) {
       thud(430, 230, 0.12, 0.12, at);
       puff("highpass", 1600, 5200, 0.07, 0.3, at);
     },
-    leaf({ notes }, at) {
+    leaf({ notes, weight }, at) {
       const all = notes.length > 1;
       notes.forEach((f, i) =>
-        strike(f, all ? 0.075 : 0.12, at + i * 0.085, [[1, 1, all ? 5 : 2.8], [2, 0.24, all ? 3 : 1.6], [3.01, 0.08, 1]], { attack: 0.014, send: 0.7 }),
+        strike(f, (all ? 0.075 : 0.12) * weight, at + i * 0.085, [[1, 1, all ? 5 : 2.8], [2, 0.24, all ? 3 : 1.6], [3.01, 0.08, 1]], { attack: 0.014, send: 0.7 }),
       );
     },
     star({ notes, weight }, at) {

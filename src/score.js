@@ -1,6 +1,6 @@
-import { abs, clamp, exp, floor, hill, max, min, mix, round, step } from "./math.js";
+import { MINOR, abs, clamp, exp, floor, hill, max, min, mix, round, step } from "./math.js";
 import { CELL, MARK, TRADES, bars, study, volume } from "./session.js";
-import { AWAY, LEAVES, PLANTED, PULLED, STRIKES, close, gale, swell, when } from "./film.js";
+import { AWAY, END, LEAVES, PLANTED, PULLED, STRIKES, close, gale, swell, when } from "./film.js";
 
 // What the film sounds like. The forest belongs to the breathing practices.
 // This has only what is on the screen: the water is as loud as the waves are
@@ -66,10 +66,14 @@ for (let size = 0; size < 3; size++)
   [0, 0.618, 0.382, 1].forEach((v, k) => cue(AWAY[0] + 0.3 + ((AWAY[1] - AWAY[0]) * size) / 3 + k * 0.44, "star", (dir) => [rung(v, dir, -size)], 0.75 - 0.1 * size));
 // Five stars, spaced in time as they are in the sky.
 for (const v of [0, 0.382, 0.5, 0.618, 1]) cue(87.2 + 4.6 * v, "star", (dir) => [rung(v, dir)], 0.6);
+// Every spoke is .382 of a turn on from the last. Taken round the five notes,
+// that never plays the same one twice running. The stars go in to it.
+for (let j = 1; j < 13; j++) cue(91.8 + j / 2.4, "star", () => [pitch(10 + floor(((j * MINOR) % 1) * 5))], 0.5 - 0.02 * j);
+cue(END - 2.6, "leaf", (dir) => (dir > 0 ? [0, 3, 5, 7, 8] : [-1, 2, 4, 5, 7, 8]).map(pitch), 0.26);
 CUES.sort((a, b) => a.t - b.t);
 
-// And everything that lasts, at any second.
-export function levels(t, dir) {
+// And everything that lasts, at any second. At the end the chord breathes.
+export function levels(t, dir, rest = 0) {
   const storm = gale(t),
     market = hill(10.4, 14, 64, 67.4, t),
     dawn = hill(1.4, 6, 7.4, 10.8, t),
@@ -98,8 +102,8 @@ export function levels(t, dir) {
     fuse: burn && 0.2 + 0.8 * burn,
     burn,
     drone: market * lost * (0.6 + 0.4 * storm) * (1 - 0.75 * held),
-    pad: 0.9 * dawn + market * lost * (0.22 * (1 - calm) + 0.6 * won + 0.2 * storm) + 0.5 * dusk,
-    bright: max(0.75 * dawn, 0.2 + 0.7 * won, 0.3 * dusk),
+    pad: 0.9 * dawn + market * lost * (0.22 * (1 - calm) + 0.6 * won + 0.2 * storm) + 0.5 * dusk + (0.22 + 0.4 * rest) * step(96, 102, t),
+    bright: max(0.75 * dawn, 0.2 + 0.7 * won, 0.3 * dusk, 0.35 * rest),
     split: max(0.55 * above, below),
     low: (dir > 0 ? [-5, -2, 0] : [-6, -3, -1]).map(pitch),
     chord: (dir > 0 ? [2, 3, 5] : [0, 2, 4]).map(pitch),

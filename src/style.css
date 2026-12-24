@@ -127,14 +127,8 @@ body {
     opacity 0.7s,
     color 0.35s;
 }
-.resting #controls:not(:focus-within, :hover),
+.resting:not(.paused) #controls:not(:focus-within, :hover),
 .held #controls {
-  opacity: 0;
-}
-.paused #controls {
-  opacity: 1;
-}
-.held.paused #controls {
   opacity: 0;
 }
 #controls button {

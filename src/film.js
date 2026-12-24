@@ -4,14 +4,17 @@ import { BARS, TICKS } from "./terrain.js";
 
 // One take, in seconds. The camera spends the morning closing in on a single
 // decision, and the rest of the film backing away from it: the trade, the day,
-// the ground it leaves, the mountain, the stars. Then the sun comes up and it
-// starts again with the other side in control.
+// the ground it leaves, the mountain, the stars.
 export const LENGTH = 94;
+// Then the stars gather into the flower the day began with, and the film stays
+// there. Whoever plays it again gets the next day: the sun comes up behind that
+// flower, and the other side is in control.
+export const END = 104;
 export const NIGHT = 85.4;
 // Price takes off, and takes off again after the pullback.
 export const STRIKES = [41.5, 48.5];
 // Stills for visitors who prefer less motion.
-export const STILLS = [6.6, 19, 23.8, 32.4, 38.8, 43.8, 47.8, 52.6, 61, 69.6, 76.4, 82.4, 90];
+export const STILLS = [6.6, 19, 23.8, 32.4, 38.8, 43.8, 47.8, 52.6, 61, 69.6, 76.4, 82.4, 90, END];
 
 const rgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const palette = (rows) => rows.map(([t, line]) => [t, line.split(" ").flatMap(rgb)]);
@@ -214,7 +217,9 @@ const FREE = [
 const OPEN = { 56: [0.76, 0.21, 0.16, 1.05], 61: [0.77, 0.2, 0.145, 0.95], 66: [0.7, 0.19, 0.14, 0.95] };
 const FREE_DOWN = FREE.map(([t, at]) => [t, OPEN[t] || at]);
 
-export function film(t, L, { dir, open, breath }) {
+// `kept` is true for every day but the first, whose flower was not there the
+// night before. `rest` is how far in the last picture is breathing.
+export function film(t, L, { dir, open, breath, kept = false, rest = 0 }) {
   const { W, H, tall, shore } = L;
   const air = track(AIR, t),
     ink = track(PIGMENT, t),
@@ -237,7 +242,7 @@ export function film(t, L, { dir, open, breath }) {
 
   // One light. The flower was in front of it when it came up.
   const R = tall ? 0.062 * H : 0.082 * H,
-    head = { x: L.head.x, y: track([[0, tall ? 0.43 : 0.47], [5.4, tall ? 0.4 : 0.43], [10, tall ? 0.38 : 0.4], [40, tall ? 0.43 : 0.47]], t) * H, r: L.head.r };
+    head = { x: L.head.x, y: track([[0, tall ? 0.43 : 0.47], [5.4, tall ? 0.4 : 0.43], [10, tall ? 0.38 : 0.4], [40, tall ? 0.43 : 0.47]], t) * H, r: L.head.r * (1 + 0.045 * rest) };
   const w = (x, y, r) => [x * W, y * H, r * R],
     rays = (t) => [head.x, head.y, head.r * mix(0.98, 0.55, step(8.6, 11.6, t))];
   const sun = t < 2.4 || t > 81
@@ -374,14 +379,19 @@ export function film(t, L, { dir, open, breath }) {
     dusk: { on: step(70.8, 75, t), lit: step(75, 78.6, t), gone: step(72.4, 75.4, t) },
     // The day's own line, and the longer one it turns out to be part of.
     line_: { on: hill(65.8, 67.8, 82.6, 84.6, t), more: hill(73.4, 74.6, 77.5, 81, t), z: cam.z, measure: hill(73, 74.4, 82.8, 84, t) },
-    stars: { on: t > 40 ? hill(82.6, 84.4, LENGTH, LENGTH + 1, t) : 1 - step(1.4, 3, t), lift: step(83, 86, t), bend: t > 40 ? step(87.2, 91.8, t) : 1, arc: t > 40 ? step(91, 92.4, t) : 1, turns: t > 40 ? max(0, t - 91.8) * 2.4 : 5.3 + t * 5 },
-    planted: t < 11.5,
-    dawn: t < 40 ? max(0, t - 0.5) : 99,
+    stars: { on: t > 40 ? step(82.6, 84.4, t) : 1 - step(1.4, 3, t), lift: step(83, 86, t), bend: t > 40 ? step(87.2, 91.8, t) : 1, arc: t > 40 ? step(91, 92.4, t) : 1, turns: t > 40 ? max(0, t - 91.8) * 2.4 : kept ? 99 : 5.3 + t * 5,
+      // The flower the stars make: how far its petals are out, and its light.
+      petals: t > 40 ? clamp((t - 98) / 4.6) : +kept, lines: t > 40 ? 1 : kept ? 1 - step(4.9, 6.3, t) : 0, glow: t > 40 ? step(97, 102, t) : kept ? 1 - step(0.8, 3.4, t) : 0 },
+    planted: t < 11.5 || t >= LENGTH,
+    // How long the stars have been going in: at first light, or at the end.
+    dawn: t < 40 ? max(0, t - 0.5) : t >= LENGTH ? max(0, t - LENGTH - 0.4) * 0.78 : 99,
+    kept, rest,
+    starry: t >= LENGTH ? 1 : kept ? 1 - step(0.6, 4.4, t) : 0,
     bloom: hill(4.3, 6.3, 7.8, 9.8, t),
     cushion: 0.96 * step(2.8, 4.8, t) * (1 - step(7.2, 9.4, t)),
     families: [hill(5.3, 5.9, 6.1, 6.5, t), hill(5.9, 6.6, 6.9, 7.3, t)],
     leaving: t > 6.9 && t < 40 ? (t - 6.9) * 1.2 : 0,
-    lights: t > 80 ? (t - 82) * 1.5 : -1,
+    lights: t > 80 && t < LENGTH ? (t - 82) * 1.5 : -1,
     range: RANGE,
   };
   // At the close the last few in the air come down too.

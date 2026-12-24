@@ -1,7 +1,7 @@
 import { TAU, GOLDEN, MINOR, abs, sin, cos, min, max, floor, sqrt, clamp, mix, smooth, step, random, hash } from "./math.js";
 import { CELL, LEG, MARK, RANGE, TRADES, bars, forming, later, reading, study } from "./session.js";
-import { BARS, COLUMNS, DAY, TICKS, climb } from "./terrain.js";
-import { START, gold } from "./crowd.js";
+import { BARS, COLUMNS, DAY, TICKS, climb, ranges } from "./terrain.js";
+import { PETALS, START, gold, petal } from "./crowd.js";
 import { PLANTED, PULLED } from "./film.js";
 // Lines drawn over the picture: the three seeds and what became of them, the
 // lightning, the ladder of light, the climb the camera backs out of, and the
@@ -592,8 +592,8 @@ export function drawInk(g, S, L, { cycle, row, time = 0, still = false }) {
 
   // Five stars, spaced like the ladder. Their line bends until its ends meet,
   // and .382 of it is the first light over the ridge.
-  if (S.stars.on > 0.01 && S.open < 0.99) {
-    const { on, lift, bend, arc, turns } = S.stars,
+  if (max(S.stars.on, S.stars.lines * S.stars.petals) > 0.01 && S.open < 0.99) {
+    const { on, lift, bend, arc, turns, petals, lines } = S.stars,
       n = 160,
       up = 0.36 * H,
       foot = mix(L.shore + 4, (tall ? 0.42 : 0.5) * H, lift),
@@ -609,10 +609,17 @@ export function drawInk(g, S, L, { cycle, row, time = 0, still = false }) {
     }
     g.save();
     if (row && bend > 0) {
-      // Behind the mountain.
+      // Behind the mountain, and the ones behind that.
       g.beginPath();
       g.moveTo(0, 0);
-      for (let i = 0; i < COLUMNS; i += 4) g.lineTo((i / (COLUMNS - 1)) * W, S.ridge.base - S.ridge.size * row[i]);
+      for (let i = 0; i < COLUMNS; i += 4) {
+        let top = S.ridge.base - S.ridge.size * row[i];
+        ranges.forEach((far, k) => {
+          const { layer, view } = S.hills[k];
+          top = min(top, layer[0] - layer[1] * far[Math.round(clamp((i / (COLUMNS - 1) - 0.5) * view[0] + 0.5 + view[1]) * (COLUMNS - 1))]);
+        });
+        g.lineTo((i / (COLUMNS - 1)) * W, top);
+      }
       g.lineTo(W, 0);
       g.closePath();
       g.clip();
@@ -623,6 +630,30 @@ export function drawInk(g, S, L, { cycle, row, time = 0, still = false }) {
         for (let i = Math.round(a * n); i <= Math.round(b * n); i++) g.lineTo(pts[i][0], pts[i][1]);
         g.stroke();
       };
+    // Petals, each where one of the lines pointed.
+    if (petals * lines > 0.01) {
+      g.strokeStyle = "#ffd98a";
+      g.lineWidth = tall ? 0.9 : 1;
+      g.lineJoin = "round";
+      for (let m = 0; m < PETALS; m++) {
+        const out = smooth(clamp(petals * 2.2 - (m / PETALS) * 1.2));
+        if (out < 0.02) continue;
+        const p = petal(m, head, out, still ? 0 : 0.012 * sin(time * 0.6 + m * 1.7)),
+          [c, s] = [cos(p.ang), sin(p.ang)];
+        g.beginPath();
+        for (let k = -12; k <= 12; k++) {
+          const u = 1 - abs(k) / 12,
+            along = (2 * u - 1) * p.long,
+            half = max(0, sin(Math.PI * u ** 0.66)) ** 0.8 * (1 - 0.12 * u) * p.broad * (k < 0 ? -1 : 1),
+            x = p.x + c * along - s * half - head.x,
+            y = p.y + s * along + c * half - head.y,
+            off = max(1, head.r / Math.hypot(x, y)); // never inside the circle
+          g.lineTo(head.x + x * off, head.y + y * off);
+        }
+        g.globalAlpha = lines * out * (1 - S.open) * (p.inner ? 0.5 : 0.32);
+        g.stroke();
+      }
+    }
     g.strokeStyle = "#fff6d6";
     g.globalAlpha = alpha * 0.34;
     g.lineWidth = 1.2;
@@ -630,7 +661,7 @@ export function drawInk(g, S, L, { cycle, row, time = 0, still = false }) {
     if (arc > 0) {
       g.strokeStyle = "#ffc24a";
       g.globalAlpha = alpha * arc * 0.95;
-      g.lineWidth = 3;
+      g.lineWidth = mix(3, 2.2, petals * lines);
       run(0, MINOR);
       // The first few turns, and where each one points.
       g.lineWidth = 1.1;
