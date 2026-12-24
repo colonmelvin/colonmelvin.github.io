@@ -99,6 +99,9 @@ export const PLANTED = TRADES.map((q) => when(q.bar));
 export const PULLED = TRADES.map((q) => when(q.out));
 export const LEAVES = TRADES.at(-1).marks.map(when);
 
+// The weather over it, from 0 to 1.
+export const gale = (t) => track([[33, 0], [36, 0.14], [40.6, 0.24], [41.8, 1], [45.5, 0.82], [47.8, 0.62], [48.8, 1], [51, 0.9], [53.6, 0.2], [56.5, 0]], t);
+
 const bar = (at) => bars[min(bars.length - 1, Math.floor(at))];
 // Waves are as high as the last few bars were tall, and like any sea they take
 // a while to forget it. They hold off until the day has turned.
@@ -138,7 +141,7 @@ function settle(read, width) {
   };
 }
 export const swell = settle(rough, 1.1);
-const close = (t) => forming(min(printing(t), COUNT - 0.01)).close;
+export const close = (t) => forming(min(printing(t), COUNT - 0.01)).close;
 const price = settle(close, 0.55),
   perch = settle(close, 0.09);
 // The busiest price steps from one row to the next. The line that marks it glides.
@@ -222,7 +225,7 @@ export function film(t, L, { dir, open, breath }) {
     // On the horizon until this day has made its own: the day before.
     eve = t < 64 ? -dir : dir;
   const under = (1 - dir) / 2;
-  const storm = track([[33, 0], [36, 0.14], [40.6, 0.24], [41.8, 1], [45.5, 0.82], [47.8, 0.62], [48.8, 1], [51, 0.9], [53.6, 0.2], [56.5, 0]], t);
+  const storm = gale(t);
   const night = t < 40 ? 1 - step(0.9, 4.4, t) : step(81.4, 85, t);
   const chop = swell(t);
   const X = (b) => cam.x + (b - cam.bar) * cam.bw,

@@ -1,106 +1,98 @@
-import { exp, sin } from "./math.js";
+import { desk, instruments } from "./instruments.js";
+import { WAITING, levels } from "./score.js";
 const $$ = (s) => [...document.querySelectorAll(s)];
+// Sound is opt-in. The film plays its own score. The breathing practices have a
+// recording of a forest and two of a bowl, and only somebody who goes in there
+// with the sound on has to fetch them.
+const FOREST = "/audio/ambient.mp3",
+  OPENING = "/audio/start-bell.mp3",
+  CLOSING = "/audio/bell.mp3";
+// A little air under the forest.
+const INSIDE = { wind: 0.1, gust: 310 };
+
 export function initAudio(readScene) {
-  // Sound is opt-in. The room tone and both bells are the site's own recordings.
   let ac = null,
     master,
-    bed,
-    room,
-    canopy,
-    rustle,
-    tone,
+    kit = null,
+    forest = null,
     enabled = false,
-    loaded = false,
-    loading,
+    loading = null,
     ring = null,
-    panNode,
-    hiss;
-  const recordings = ["/audio/ambient.mp3", "/audio/start-bell.mp3", "/audio/bell.mp3"],
-    buffers = [];
+    last = 0,
+    asked = {},
+    bowls = {};
   function soundUI() {
     for (const b of $$(".sound")) {
       b.setAttribute("aria-pressed", String(enabled));
       if (b.dataset.words) b.textContent = "Sound " + (enabled ? "on" : "off");
     }
   }
+  const recording = (name) =>
+    (asked[name] ||= (async () => {
+      const response = await fetch(name);
+      if (!response.ok) throw new Error("Unable to load " + name);
+      return ac.decodeAudioData(await response.arrayBuffer());
+    })());
+  async function prepare() {
+    ac = new AudioContext();
+    master = desk(ac);
+    master.gain.value = 0;
+    kit = await instruments(ac, master, await recording(OPENING));
+  }
+  async function woods() {
+    if (forest) return;
+    forest = ac.createGain();
+    forest.gain.value = 0;
+    forest.connect(master);
+    try {
+      const [bed, opening, closing] = await Promise.all([FOREST, OPENING, CLOSING].map(recording)),
+        trees = ac.createBufferSource();
+      bowls = { opening, closing };
+      trees.buffer = bed;
+      trees.loop = true;
+      trees.connect(forest);
+      trees.start(0, 2);
+    } catch (error) {
+      forest = null;
+      delete asked[FOREST];
+      delete asked[CLOSING];
+      console.error(error);
+    }
+  }
   function updateSound() {
     if (!ac) return;
-    const silent = !enabled || document.hidden;
-    const now = ac.currentTime;
+    const { inside, waiting } = readScene(),
+      silent = !enabled || document.hidden,
+      now = ac.currentTime;
     master.gain.setTargetAtTime(silent ? 0 : 0.78, now, 0.07);
+    if (inside && enabled) woods();
+    last = 0;
     soundStep();
-    if ((silent || readScene().waiting) && ring) {
+    if ((silent || waiting) && ring) {
       ring.gain.setTargetAtTime(0, now, 0.05);
       ring = null;
     }
   }
+  // Follows the film, some twenty times a second.
   function soundStep() {
-    if (!ac || !enabled) return;
+    if (!kit || !enabled) return;
     const now = ac.currentTime;
-    const { inside, paused, storm, night, hush = 0, sceneTime } = readScene();
-    const still = inside || paused;
-    // Match the quiet recording to the wind and let distant birds recede at dusk.
-    const level = inside ? 22 : (18 - 2 * storm - 4 * night) * (1 - 0.88 * hush);
-    room.gain.setTargetAtTime(level, now, 0.38);
-    canopy.frequency.setTargetAtTime(inside ? 14000 : 12500 - 9600 * night, now, 0.42);
-    rustle.gain.setTargetAtTime(still ? 0.009 : (0.018 + 0.089 * storm - 0.01 * night) * (1 - 0.8 * hush), now, 0.26);
-    tone.frequency.setTargetAtTime(still ? 310 : 410 + 940 * storm, now, 0.23);
-    if (panNode)
-      panNode.pan.setTargetAtTime(still ? 0 : 0.48 * sin(sceneTime * 1.68) * storm, now, 0.28);
+    if (now - last < 0.04) return;
+    last = now;
+    const { t, dir, still, paused, inside } = readScene();
+    forest?.gain.setTargetAtTime(inside ? 22 : 0, now, 0.38);
+    // A still picture has no fuse to burn.
+    if (inside || paused) kit.set(inside ? INSIDE : WAITING, now, 0.4);
+    else kit.set(still ? { ...levels(t, dir), fuse: 0 } : levels(t, dir), now);
   }
-  async function prepare() {
-    ac = new AudioContext();
-    master = ac.createGain();
-    master.gain.value = 0;
-    master.connect(ac.destination);
-    room = ac.createGain();
-    room.gain.value = 0;
-    room.connect(master);
-    canopy = ac.createBiquadFilter();
-    canopy.type = "lowpass";
-    canopy.frequency.value = 14000;
-    canopy.Q.value = -3;
-    canopy.connect(room);
-    tone = ac.createBiquadFilter();
-    tone.type = "bandpass";
-    tone.frequency.value = 380;
-    tone.Q.value = 0.8;
-    rustle = ac.createGain();
-    rustle.gain.value = 0;
-    tone.connect(rustle);
-    if (ac.createStereoPanner) {
-      panNode = ac.createStereoPanner();
-      rustle.connect(panNode);
-      panNode.connect(master);
-    } else rustle.connect(master);
-    const buf = (hiss = ac.createBuffer(2, ac.sampleRate * 6, ac.sampleRate));
-    for (let i = 0; i < 2; i++) {
-      const wave = buf.getChannelData(i);
-      for (let j = 0; j < wave.length; j++) wave[j] = Math.random() * 2 - 1;
-    }
-    const leaf = ac.createBufferSource();
-    leaf.buffer = buf;
-    leaf.loop = true;
-    leaf.connect(tone);
-    leaf.start();
-    await Promise.all(
-      recordings.map(async (data, i) => {
-        const response = await fetch(data);
-        if (!response.ok) throw new Error("Unable to load " + data);
-        buffers[i] = await ac.decodeAudioData(await response.arrayBuffer());
-      }),
-    );
-    bed = ac.createBufferSource();
-    bed.buffer = buffers[0];
-    bed.loop = true;
-    bed.connect(canopy);
-    bed.start(0, 2);
-    loaded = true;
+  function play(cue, dir) {
+    if (kit && enabled && !document.hidden) kit[cue.play]({ ...cue, notes: cue.notes?.(dir) }, ac.currentTime + 0.01);
   }
+  // The bowl at the start and the end of a practice.
   function chime(end) {
-    if (!enabled || !loaded || document.hidden) return;
+    if (!enabled || !bowls.opening || document.hidden) return;
     const bell = ac.createBufferSource();
-    bell.buffer = buffers[end ? 2 : 1];
+    bell.buffer = end ? bowls.closing : bowls.opening;
     if (ring) ring.gain.setTargetAtTime(0, ac.currentTime, 0.07);
     ring = ac.createGain();
     ring.gain.value = end ? 0.079 : 0.24;
@@ -108,102 +100,21 @@ export function initAudio(readScene) {
     ring.connect(master);
     bell.start();
   }
-  // As price moves, each new bar sounds a soft wooden note at its height.
-  const scale = [0, 2, 4, 7, 9];
-  function note(tick, weight) {
-    if (!enabled || !loaded || document.hidden) return;
-    const n = Math.round((tick + 24) / 8),
-      pitch = 174.6 * 2 ** ((scale[((n % 5) + 5) % 5] + 12 * Math.floor(n / 5)) / 12),
-      now = ac.currentTime;
-    for (const [k, level] of [[1, 1], [3.98, 0.16]]) {
-      const osc = ac.createOscillator(),
-        env = ac.createGain();
-      osc.frequency.value = pitch * k;
-      env.gain.setValueAtTime(0, now);
-      env.gain.linearRampToValueAtTime(level * (0.028 + 0.05 * weight), now + 0.006);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + (0.5 + 0.7 * exp(-pitch / 500)) / k ** 0.5);
-      osc.connect(env);
-      env.connect(master);
-      osc.start(now);
-      osc.stop(now + 1.4);
-    }
-  }
-  // A stop: one low knock on wood, and gone.
-  function knock() {
-    if (!enabled || !loaded || document.hidden) return;
-    const now = ac.currentTime;
-    for (const [from, to, level, length] of [[148, 62, 0.34, 0.42], [420, 210, 0.05, 0.09]]) {
-      const osc = ac.createOscillator(),
-        env = ac.createGain();
-      osc.frequency.setValueAtTime(from, now);
-      osc.frequency.exponentialRampToValueAtTime(to, now + length * 0.5);
-      env.gain.setValueAtTime(0, now);
-      env.gain.linearRampToValueAtTime(level, now + 0.004);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + length);
-      osc.connect(env);
-      env.connect(master);
-      osc.start(now);
-      osc.stop(now + length + 0.05);
-    }
-  }
-  // A leaf for every R: each is the next note of one chord. At the target the
-  // whole chord opens.
-  const chord = [261.6, 392, 523.2, 659.3, 784];
-  function leaf(n, last) {
-    if (!enabled || !loaded || document.hidden) return;
-    const now = ac.currentTime;
-    (last ? chord : [chord[(n - 1) % chord.length]]).forEach((pitch, i) => {
-      for (const [k, level] of [[1, 1], [2, 0.22], [3.01, 0.07]]) {
-        const osc = ac.createOscillator(),
-          env = ac.createGain(),
-          start = now + i * 0.085,
-          long = (last ? 4.2 : 2) / k ** 0.6;
-        osc.frequency.value = pitch * k;
-        env.gain.setValueAtTime(0, start);
-        env.gain.linearRampToValueAtTime(level * (last ? 0.075 : 0.085), start + 0.02);
-        env.gain.exponentialRampToValueAtTime(0.0001, start + long);
-        osc.connect(env);
-        env.connect(master);
-        osc.start(start);
-        osc.stop(start + long + 0.05);
-      }
-    });
-  }
-  // Thunder: a crack, then the same noise rolling away underneath it.
-  function thunder(weight) {
-    if (!enabled || !loaded || document.hidden) return;
-    const now = ac.currentTime;
-    for (const [delay, from, to, level, length] of [[0.02, 2600, 300, 0.2, 0.5], [0.12, 320, 46, 0.95, 4.6]]) {
-      const noise = ac.createBufferSource(),
-        low = ac.createBiquadFilter(),
-        env = ac.createGain();
-      noise.buffer = hiss;
-      low.type = "lowpass";
-      low.frequency.setValueAtTime(from, now + delay);
-      low.frequency.exponentialRampToValueAtTime(to, now + delay + length);
-      env.gain.setValueAtTime(0, now + delay);
-      env.gain.linearRampToValueAtTime(level * weight, now + delay + 0.03);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + delay + length);
-      noise.connect(low);
-      low.connect(env);
-      env.connect(master);
-      noise.start(now + delay, delay * 9);
-      noise.stop(now + delay + length + 0.1);
-    }
-  }
   for (const b of $$(".sound"))
     b.onclick = async () => {
       enabled = !enabled;
       soundUI();
       try {
-        if (!loading) loading = prepare();
+        loading ||= prepare();
         if (enabled) await ac.resume();
         updateSound();
         await loading;
+        updateSound();
       } catch (err) {
         enabled = false;
-        loading = null;
-        loaded = false;
+        loading = kit = forest = null;
+        asked = {};
+        bowls = {};
         await ac?.close().catch(() => {});
         ac = null;
         soundUI();
@@ -213,5 +124,5 @@ export function initAudio(readScene) {
     };
   soundUI();
 
-  return { chime, note, knock, leaf, thunder, updateSound, soundStep };
+  return { chime, play, updateSound, soundStep };
 }

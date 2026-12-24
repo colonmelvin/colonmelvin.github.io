@@ -4,7 +4,8 @@ import { bars, prints, profile, printed, overlap, forming, study, value, later, 
 import { GOLDEN, MAJOR, MINOR, PHI, TAU } from "../src/math.js";
 import { climb, country, ranges, skyline } from "../src/terrain.js";
 import { LADDER } from "../src/ink.js";
-import { AWAY, LEAVES, LENGTH, PLANTED, PULLED, STRIKES, film, layout, octave, printing, swell } from "../src/film.js";
+import { AWAY, LEAVES, LENGTH, PLANTED, PULLED, STRIKES, close, film, layout, octave, printing, swell } from "../src/film.js";
+import { CUES, levels } from "../src/score.js";
 
 const screens = [[1440, 900], [1920, 1080], [390, 844], [768, 1024], [844, 390]];
 const low = (a, b) => Math.min(...bars.slice(a, b).map((x) => x.low)),
@@ -231,6 +232,27 @@ test("the plants keep time with price, and stay on the screen while they matter"
         y = c.y - (TRADES[2].aim - c.tick) * dir * c.th;
       assert.ok(y > 0.03 * h && y < line - 0.02 * h, `${w} ${dir}: flower at ${y.toFixed(0)}, water at ${line.toFixed(0)}`);
     }
+});
+
+test("every sound is something on the screen", () => {
+  const at = (play) => CUES.filter((c) => c.play === play).map((c) => c.t);
+  assert.deepEqual([at("seed"), at("snuff"), at("leaf"), at("thunder")], [PLANTED, PULLED.slice(0, 2), LEAVES, STRIKES]);
+  for (const dir of [1, -1]) {
+    // Both days are played on the same five notes, and none of them is shrill.
+    for (const { play, notes } of CUES)
+      if (["candle", "seed", "leaf"].includes(play))
+        for (const f of notes(dir)) {
+          const n = Math.round(12 * Math.log2(f / 174.614));
+          assert.ok([0, 2, 4, 7, 9].includes(((n % 12) + 12) % 12) && f > 140 && f < 1200, `${play} ${f}`);
+        }
+    for (let t = 0; t < LENGTH; t += 0.05) {
+      const now = levels(t, dir),
+        q = TRADES.find((_, k) => t >= PLANTED[k] && t < PULLED[k]);
+      assert.ok(Object.values(now).flat().every((v) => Number.isFinite(v) && v >= 0), `at ${t}`);
+      // The fuse burns while a trade is losing, and at no other time.
+      assert.equal(now.fuse > 0, Boolean(q && close(t) < q.entry), `fuse at ${t.toFixed(2)}`);
+    }
+  }
 });
 
 test("the film never jumps, ends where it begins, and stays finite on any screen", () => {

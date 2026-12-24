@@ -1,11 +1,11 @@
-import { abs, clamp, exp, floor, hill, min, mix, sqrt } from "./math.js";
-import { bars } from "./session.js";
+import { abs, clamp, exp, floor, min, mix, sqrt } from "./math.js";
 import { createStage } from "./stage.js";
 import { arrange, buffer } from "./crowd.js";
-import { LEAVES, LENGTH, NIGHT, PULLED, STILLS, STRIKES, film, layout } from "./film.js";
+import { LENGTH, NIGHT, STILLS, film, layout } from "./film.js";
 import { skyline } from "./terrain.js";
 import { drawInk } from "./ink.js";
 import { initAudio } from "./audio.js";
+import { CUES } from "./score.js";
 import { initPractices } from "./practices.js";
 
 const $ = (s) => document.querySelector(s);
@@ -42,20 +42,10 @@ let L = null,
   pace = 0.016,
   late = 0,
   ease = 1,
-  lastBar = -1,
   guide = { breath: 0.6, cycle: 0 };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0, force: 0, reach: 90 };
 
-const audio = initAudio(() => ({
-  paused: !playing,
-  storm: now?.storm || 0,
-  night: now?.night || 0,
-  // The market holds its breath before it moves.
-  hush: hill(35.8, 37.4, 40.2, 41.4, t),
-  sceneTime: time,
-  inside: practices.inside,
-  waiting: practices.waiting,
-}));
+const audio = initAudio(() => ({ t, dir, still, paused: !playing, inside: practices.inside, waiting: practices.waiting }));
 // The practices happen at night. The film waits where it was.
 let away = false;
 const practices = initPractices({
@@ -118,11 +108,6 @@ function paint() {
   drawInk(pen, now, L, { cycle: guide.cycle, row, time, still });
   root.dataset.second = String(floor(t));
   root.dataset.side = dir > 0 ? "buy" : "sell";
-  if (playing && !away && !still) {
-    const bar = floor(now.at);
-    if (bar > lastBar && bar - lastBar < 4 && bar < bars.length && (now.storm > 0.3 || bar % 2 === 0)) audio.note(bars[bar].close * dir, now.storm);
-    lastBar = bar;
-  }
 }
 
 function request() {
@@ -158,15 +143,9 @@ function frame(stamp) {
       if (t >= LENGTH || t < 0) {
         t = (t + LENGTH) % LENGTH;
         dir = -dir;
-        lastBar = -1;
       }
-      if (playing && t - before < 0.6) {
-        const passed = (s) => before < s && t >= s;
-        if (STRIKES.some(passed)) audio.thunder(passed(STRIKES[0]) ? 1 : 0.8);
-        // Out at the stop, twice. Then a note for every R, and the flower.
-        if (PULLED.slice(0, -1).some(passed)) audio.knock();
-        LEAVES.forEach((s, n) => passed(s) && audio.leaf(n + 1, n === LEAVES.length - 1));
-      }
+      // Not while somebody is winding it.
+      if (playing && abs(push) < 0.4) for (const c of CUES) if (before < c.t && t >= c.t) audio.play(c, dir);
     } else time += dt;
     wind += (playing || away ? dt : 0) * (0.004 + 0.075 * (now?.storm || 0));
   }
